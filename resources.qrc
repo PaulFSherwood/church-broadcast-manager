@@ -1,6 +1,6 @@
+<!-- Modified by the Church Broadcast Manager project on 2026-12-17. Removed the promotional logo from compiled resources. -->
 <RCC>
   <qresource prefix="/aitum">
-    <file>media/aitum.png</file>
     <file>media/stream.svg</file>
     <file>media/streaming.svg</file>
 	<file>media/facebook.png</file>

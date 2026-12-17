@@ -1,3 +1,4 @@
+// Modified by the Church Broadcast Manager project on 2026-12-17. Removed the donation icon helper declaration.
 #pragma once
 
 #include <QPushButton>
@@ -17,8 +18,6 @@ public:
 	static QPushButton *generateButton(QString buttonText);
 	static QGroupBox *generateSettingsGroupBox(QString headingText);
 	static QToolButton *generateMenuButton(QString title, QIcon icon);
-	
-	static QIcon generateEmojiQIcon(QString emoji);
 
 	static void updateButtonStyles(QPushButton *defaultButton, QPushButton *customButton, int activeIndex);
 

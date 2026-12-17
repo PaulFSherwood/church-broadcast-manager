@@ -1,3 +1,4 @@
+// Modified by the Church Broadcast Manager project on 2026-12-17. Removed update and promotional UI and kept local help and credit.
 #include "config-dialog.hpp"
 
 #include <QCheckBox>
@@ -17,8 +18,6 @@
 #include <QRadioButton>
 #include <QPlainTextEdit>
 #include <QCompleter>
-#include <QDesktopServices>
-#include <QUrl>
 #include <QIcon>
 #include <QTabWidget>
 #include <QDialogButtonBox>
@@ -85,10 +84,6 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 	listwidgetitem->setIcon(main_window->property("defaultIcon").value<QIcon>());
 	listwidgetitem->setText(QString::fromUtf8(obs_module_text("Help")));
 
-	listwidgetitem = new QListWidgetItem(listWidget);
-	listwidgetitem->setIcon(QIcon(QString::fromUtf8(":/aitum/media/aitum.png")));
-	listwidgetitem->setText(QString::fromUtf8(obs_module_text("SupportButton")));
-
 	listWidget->setCurrentRow(0);
 	listWidget->setSpacing(1);
 
@@ -121,13 +116,10 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 								QIcon(QString::fromUtf8(":/settings/images/settings/stream.svg")));
 	generalHelpButton = ConfigUtils::generateMenuButton(QString::fromUtf8(obs_module_text("SettingsHelpButton")),
 							    main_window->property("defaultIcon").value<QIcon>());
-	generalSupportAitumButton = ConfigUtils::generateMenuButton(QString::fromUtf8(obs_module_text("SupportButton")),
-								    QIcon(QString::fromUtf8(":/aitum/media/aitum.png")));
 
 	buttonLayout->addWidget(generalMainButton, 0);
 	buttonLayout->addWidget(generalVerticalButton, 0);
 	buttonLayout->addWidget(generalHelpButton, 0);
-	buttonLayout->addWidget(generalSupportAitumButton, 0);
 
 	buttonGroupBox->setLayout(buttonLayout);
 
@@ -193,8 +185,7 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 	auto helpLabel = new QLabel(QString::fromUtf8(obs_module_text("HelpText")));
 	helpLabel->setStyleSheet("font-size: 14px");
 	helpLabel->setWordWrap(true);
-	helpLabel->setTextFormat(Qt::RichText);
-	helpLabel->setOpenExternalLinks(true);
+	helpLabel->setTextFormat(Qt::PlainText);
 	helpLayout->addWidget(helpLabel, 1);
 	helpPageLayout->addWidget(helpInfoBox, 1, Qt::AlignTop);
 
@@ -211,8 +202,6 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 	auto streaming_title = new QLabel(QString::fromUtf8(obs_module_text("MainCanvas")));
 	streaming_title->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
 	streaming_title_layout->addWidget(streaming_title, 0, Qt::AlignLeft);
-	//auto guide_link = new QLabel(QString::fromUtf8("<a href=\"https://l.aitum.tv/vh-streaming-settings\">") + QString::fromUtf8(obs_module_text("ViewGuide")) + QString::fromUtf8("</a>"));
-	//guide_link->setOpenExternalLinks(true);
 
 	auto addButton = new QPushButton(QIcon(":/res/images/plus.svg"), QString::fromUtf8(obs_module_text("AddOutput")));
 	addButton->setProperty("themeID", QVariant(QString::fromUtf8("addIconSmall")));
@@ -259,7 +248,6 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 		delete outputDialog;
 	});
 
-	//streaming_title_layout->addWidget(guide_link, 0, Qt::AlignRight);
 	streaming_title_layout->addWidget(addButton, 0, Qt::AlignRight);
 
 	mainOutputsLayout->addRow(streaming_title_layout);
@@ -297,8 +285,6 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 	streaming_title = new QLabel(QString::fromUtf8(obs_module_text("VerticalCanvas")));
 	streaming_title->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
 	streaming_title_layout->addWidget(streaming_title, 0, Qt::AlignLeft);
-	//auto guide_link = new QLabel(QString::fromUtf8("<a href=\"https://l.aitum.tv/vh-streaming-settings\">") + QString::fromUtf8(obs_module_text("ViewGuide")) + QString::fromUtf8("</a>"));
-	//guide_link->setOpenExternalLinks(true);
 	//	addButton = new QPushButton(QIcon(":/res/images/plus.svg"), QString::fromUtf8(obs_module_text("AddOutput")));
 	//	addButton->setProperty("themeID", QVariant(QString::fromUtf8("addIconSmall")));
 	// 	addButton->setProperty("class", "icon-plus");
@@ -353,39 +339,11 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 
 	verticalOutputsPage->setLayout(verticalOutputsLayout);
 
-	// Support page
-	QWidget *supportPage = new QWidget;
-	auto supportPageLayout = new QVBoxLayout;
-	supportPage->setLayout(supportPageLayout);
-
-	auto supportInfoBox = ConfigUtils::generateSettingsGroupBox(QString::fromUtf8(obs_module_text("SupportTitle")));
-	supportInfoBox->setStyleSheet("padding-top: 12px");
-	auto supportLayout = new QVBoxLayout;
-	supportInfoBox->setLayout(supportLayout);
-
-	auto supportLabel = new QLabel(QString::fromUtf8(obs_module_text("SupportText")));
-	supportLabel->setStyleSheet("font-size: 14px");
-	supportLabel->setWordWrap(true);
-	supportLabel->setTextFormat(Qt::RichText);
-	supportLabel->setOpenExternalLinks(true);
-	supportLayout->addWidget(supportLabel, 1);
-	supportPageLayout->addWidget(supportInfoBox, 1, Qt::AlignTop);
-
-	settingsPages->addWidget(supportPage);
-
-	///
-	const auto version =
-		new QLabel(QString::fromUtf8(obs_module_text("Version")) + " " + QString::fromUtf8(PROJECT_VERSION) + " " +
-			   QString::fromUtf8(obs_module_text("MadeBy")) + " <a href=\"https://aitum.tv\">Aitum</a>");
-	version->setOpenExternalLinks(true);
+	const auto version = new QLabel(QString::fromUtf8(obs_module_text("Version")) + " " +
+				       QString::fromUtf8(PROJECT_VERSION) + " — " +
+				       QString::fromUtf8(obs_module_text("UpstreamCredit")));
+	version->setTextFormat(Qt::PlainText);
 	version->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-
-	newVersion = new QLabel;
-	newVersion->setProperty("themeID", "warning");
-	newVersion->setProperty("class", "text-warning");
-	newVersion->setVisible(false);
-	newVersion->setOpenExternalLinks(true);
-	newVersion->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
 	auto buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 
@@ -394,7 +352,6 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 
 	QHBoxLayout *bottomLayout = new QHBoxLayout;
 	bottomLayout->addWidget(version, 1, Qt::AlignLeft);
-	bottomLayout->addWidget(newVersion, 1, Qt::AlignLeft);
 	bottomLayout->addWidget(buttonBox, 0, Qt::AlignRight);
 
 	QHBoxLayout *contentLayout = new QHBoxLayout;
@@ -416,9 +373,7 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 
 	connect(generalVerticalButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(2); });
 
-	connect(generalHelpButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(listWidget->count() - 2); });
-
-	connect(generalSupportAitumButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(listWidget->count() - 1); });
+	connect(generalHelpButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(listWidget->count() - 1); });
 }
 
 OBSBasicSettings::~OBSBasicSettings()
@@ -1486,12 +1441,4 @@ void OBSBasicSettings::LoadOutputStats(std::vector<video_t *> *oldVideos)
 		stats += "\n";
 	}
 	troubleshooterText->setText(QString::fromUtf8(stats));
-}
-
-void OBSBasicSettings::SetNewerVersion(QString newer_version_available)
-{
-	if (newer_version_available.isEmpty())
-		return;
-	newVersion->setText(QString::fromUtf8(obs_module_text("NewVersion")).arg(newer_version_available));
-	newVersion->setVisible(true);
 }
