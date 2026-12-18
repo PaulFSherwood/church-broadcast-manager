@@ -1,5 +1,8 @@
+// Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
+// Modified by the Church Broadcast Manager project on 2026-12-18. Match platform icons only to exact reviewed presets.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Removed the donation icon helper.
 #include "config-utils.hpp"
+#include "platform-policy.hpp"
 
 #include <QPushButton>
 #include <QString>
@@ -61,26 +64,13 @@ void ConfigUtils::updateButtonStyles(QPushButton *defaultButton, QPushButton *cu
 // Platform icons deciphered from endpoints
 QIcon ConfigUtils::getPlatformIconFromEndpoint(QString endpoint)
 {
-
-	if (endpoint.contains(QString::fromUtf8("ingest.global-contribute.live-video.net")) ||
-	    endpoint.contains(QString::fromUtf8(".contribute.live-video.net")) ||
-	    endpoint.contains(QString::fromUtf8(".twitch.tv"))) { // twitch
-		return QIcon(":/aitum/media/twitch.png");
-	} else if (endpoint.contains(QString::fromUtf8(".youtube.com"))) { // youtube
-		return QIcon(":/aitum/media/youtube.png");
-	} else if (endpoint.contains(QString::fromUtf8("fa723fc1b171.global-contribute.live-video.net"))) { // kick
-		return QIcon(":/aitum/media/kick.png");
-	} else if (endpoint.contains(QString::fromUtf8(".tiktokcdn"))) { // tiktok
-		return QIcon(":/aitum/media/tiktok.png");
-	} else if (endpoint.contains(QString::fromUtf8(".pscp.tv")) ||
-		   endpoint.contains(QString::fromUtf8(".live.x.com"))) { // twitter
-		return QIcon(":/aitum/media/twitter.png");
-	} else if (endpoint.contains(QString::fromUtf8(".facebook.com")) ||
-		   endpoint.contains(QString::fromUtf8(".fbcdn.net"))) { // facebook
-		return QIcon(":/aitum/media/facebook.png");
-	} else if (endpoint.contains(QString::fromUtf8(".vimeo.com"))) { // vimeo
-		return QIcon(":/aitum/media/vimeo.png");
-	} else { // unknown
-		return QIcon(":/aitum/media/unknown.png");
+	static const auto presets = cbm::streamingPresets(cbm::platformDefinitions());
+	for (const auto &preset : presets) {
+		if (endpoint == preset.address) {
+			QIcon icon(QStringLiteral(":/church-broadcast-manager/media/") + preset.platformId + QStringLiteral(".png"));
+			if (!icon.isNull())
+				return icon;
+		}
 	}
+	return QIcon(":/church-broadcast-manager/media/unknown.png");
 }

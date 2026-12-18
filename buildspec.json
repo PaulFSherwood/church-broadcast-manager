@@ -1,4 +1,5 @@
 {
+    "_notice": "Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.",
     "dependencies": {
         "obs-studio": {
             "version": "31.0.0-fix1",
@@ -33,16 +34,16 @@
     },
     "platformConfig": {
         "macos": {
-            "bundleId": "tv.aitum.multi"
+            "bundleId": "io.github.paulfsherwood.church-broadcast-manager"
         }
     },
-    "name": "aitum-multistream",
-    "displayName": "Aitum Multistream",
-    "version": "1.1.0",
-    "author": "Aitum",
-    "website": "https://aitum.tv",
-    "email": "support@aitum.tv",
+    "name": "church-broadcast-manager",
+    "displayName": "Church Broadcast Manager",
+    "version": "0.1.0",
+    "author": "Church Broadcast Manager contributors",
+    "website": "https://github.com/PaulFSherwood/church-broadcast-manager",
+    "email": "",
     "uuids": {
-        "windowsApp": "7E8814F2-03EE-4E2E-8062-A9A184EC0618"
+        "windowsApp": "E7B031D6-BA5C-593D-B0D3-58CC9205549E"
     }
 }

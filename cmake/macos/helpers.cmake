@@ -1,3 +1,4 @@
+# Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
 # CMake macOS helper functions module
 
 include_guard(GLOBAL)
@@ -30,8 +31,8 @@ function(set_target_properties_plugin target)
       XCODE_ATTRIBUTE_MARKETING_VERSION ${PLUGIN_VERSION}
       XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
       XCODE_ATTRIBUTE_INFOPLIST_FILE ""
-      XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName ${target}
-      XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHumanReadableCopyright "(c) ${CURRENT_YEAR} ${PLUGIN_AUTHOR}"
+      XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "${CBM_DISPLAY_NAME}"
+      XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHumanReadableCopyright "(c) ${CURRENT_YEAR} ${PLUGIN_AUTHOR}. Based on Aitum Multistream by Aitum and Exeldro."
       XCODE_ATTRIBUTE_INSTALL_PATH "$(USER_LIBRARY_DIR)/Application Support/obs-studio/plugins"
   )
 

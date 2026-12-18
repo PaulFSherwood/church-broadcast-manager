@@ -1,67 +1,21 @@
+// Modified by the Church Broadcast Manager project on 2026-12-18. Use independent Qt class identifiers.
+// Modified by the Church Broadcast Manager project on 2026-12-18. Restrict destination editing to reviewed RTMPS routes.
 #pragma once
 
 #include <QDialog>
-#include <QWidget>
-#include <QStackedWidget>
-#include <QToolButton>
-#include <QComboBox>
-#include <QPushButton>
-#include <QHBoxLayout>
-#include <QLineEdit>
-#include <QString>
-#include "obs-data.h"
+#include <QStringList>
 
-class OutputDialog : public QDialog {
+class CbmOutputDialog : public QDialog {
 	Q_OBJECT
-private:
-	QWidget *WizardServicePage();
-
-	QToolButton *selectionButton(std::string title, QIcon icon, int selectionStep);
-
-	QWidget *WizardInfoKick(bool edit = false);
-	QWidget *WizardInfoYouTube(bool edit = false);
-	QWidget *WizardInfoTwitter(bool edit = false);
-	QWidget *WizardInfoUnknown(bool edit = false);
-	QWidget *WizardInfoTwitch(bool edit = false);
-	QWidget *WizardInfoVimeo(bool edit = false);
-	QWidget *WizardInfoTikTok(bool edit = false);
-	QWidget *WizardInfoFacebook(bool edit = false);
-
-	// Platform icons
-	QIcon platformIconTwitch = QIcon(":/aitum/media/twitch.png");
-	QIcon platformIconYouTube = QIcon(":/aitum/media/youtube.png");
-	QIcon platformIconKick = QIcon(":/aitum/media/kick.png");
-	QIcon platformIconTikTok = QIcon(":/aitum/media/tiktok.png");
-	QIcon platformIconTwitter = QIcon(":/aitum/media/twitter.png");
-	QIcon platformIconVimeo = QIcon(":/aitum/media/vimeo.png");
-	QIcon platformIconFacebook = QIcon(":/aitum/media/facebook.png");
-	QIcon platformIconUnknown = QIcon(":/aitum/media/unknown.png");
-
-	obs_data_array_t *servicesData;
-
-	void resetOutputs();
-	void acceptOutputs();
-	void validateOutputs(QPushButton *confirmButton);
-
-	// Generators
-	QLineEdit *generateOutputNameField(std::string text, QPushButton *confirmButton, bool edit = false);
-	QLineEdit *generateOutputServerField(QPushButton *confirmButton, bool locked, bool edit = false);
-	QComboBox *generateOutputServerCombo(std::string service, QPushButton *confirmButton, bool edit = false);
-	QLineEdit *generateOutputKeyField(QPushButton *confirmButton, bool edit = false);
-	QHBoxLayout *generateWizardButtonLayout(QPushButton *confirmButton, QPushButton *serviceButton, bool edit);
-	QPushButton *generateBackButton();
-
-	obs_data_t *getService(std::string serviceName);
-
-	QStackedWidget *stackedWidget;
-	QStringList otherNames;
 
 public:
-	OutputDialog(QDialog *parent, QStringList otherNames);
-	OutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames);
-	~OutputDialog();
+	CbmOutputDialog(QDialog *parent, QStringList otherNames);
+	CbmOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames);
 
 	QString outputName;
 	QString outputServer;
 	QString outputKey;
+
+private:
+	void buildForm(bool editing, const QStringList &otherNames);
 };

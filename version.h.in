@@ -1,4 +1,9 @@
+// Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
 #pragma once
+
+#define CBM_MODULE_NAME "${PROJECT_NAME}"
+#define CBM_DISPLAY_NAME "${CBM_DISPLAY_NAME}"
+#define CBM_AUTHOR "${PLUGIN_AUTHOR}"
 
 #define PROJECT_VERSION "${PROJECT_VERSION}"
 #define PROJECT_VERSION_MAJOR ${PROJECT_VERSION_MAJOR}

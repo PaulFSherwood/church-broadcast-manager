@@ -1,3 +1,6 @@
+// Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
+// Modified by the Church Broadcast Manager project on 2026-12-17. Disable delegated vertical streaming and restrict authorization to the current profile session.
+// Modified by the Church Broadcast Manager project on 2026-12-17. Protect active controls and expose reviewed vertical settings.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Removed update and support controls.
 #pragma once
 
@@ -7,6 +10,7 @@
 #include <QMainWindow>
 #include <QTextEdit>
 #include <obs-frontend-api.h>
+#include <obs.hpp>
 #include <QGroupBox>
 #include <QListWidget>
 #include <QSpinBox>
@@ -17,7 +21,7 @@
 #include <QString>
 #include <QToolButton>
 
-class OBSBasicSettings : public QDialog {
+class CbmSettingsDialog : public QDialog {
 	Q_OBJECT
 	Q_PROPERTY(QIcon generalIcon READ GetGeneralIcon WRITE SetGeneralIcon DESIGNABLE true)
 	Q_PROPERTY(QIcon appearanceIcon READ GetAppearanceIcon WRITE SetAppearanceIcon DESIGNABLE true)
@@ -46,18 +50,15 @@ private:
 	void RefreshProperties(obs_properties_t *properties, QFormLayout *layout);
 
 	obs_data_t *main_settings = nullptr;
-	obs_data_array_t *vertical_outputs = nullptr;
 
 	std::map<obs_property_t *, QWidget *> encoder_property_widgets;
 	std::map<QWidget *, obs_properties_t *> video_encoder_properties;
 	std::map<QWidget *, obs_properties_t *> audio_encoder_properties;
 
 	QFormLayout *mainOutputsLayout;
-	QFormLayout *verticalOutputsLayout;
 
 	QTextEdit *troubleshooterText;
 
-	QPushButton *verticalAddButton;
 	QToolButton *generalMainButton;
 	QToolButton *generalVerticalButton;
 	QToolButton *generalHelpButton;
@@ -74,13 +75,12 @@ private slots:
 	void SetAdvancedIcon(const QIcon &icon);
 
 public:
-	OBSBasicSettings(QMainWindow *parent = nullptr);
-	~OBSBasicSettings();
+	CbmSettingsDialog(QMainWindow *parent = nullptr);
+	~CbmSettingsDialog();
 
 	void LoadSettings(obs_data_t *settings);
-	void LoadVerticalSettings(bool load);
-	void SaveVerticalSettings();
-	void LoadOutputStats(std::vector<video_t *> *oldVideos);
+	QStringList activeMainOutputs;
+	void LoadOutputStats(const std::vector<OBSOutput> &ownedOutputs, const std::vector<video_t *> &oldVideos);
 
 public slots:
 };

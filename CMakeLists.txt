@@ -1,4 +1,10 @@
+# Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
+# Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
+# Modified by the Church Broadcast Manager project on 2026-12-18. Add offline credential interface tests.
+# Modified by the Church Broadcast Manager project on 2026-12-18. Test the approved RTMPS destination editor offline.
+# Modified by the Church Broadcast Manager project on 2026-12-17. Added explicit destination enablement controls.
 # Modified by the Church Broadcast Manager project on 2026-12-17. Removed the updater and direct libcurl dependency.
+# Modified by the Church Broadcast Manager project on 2026-12-18. Added RTMPS and HTTPS policies and offline tests.
 # --- Detect if the plugin is build out of tree or not ---
 if(CMAKE_PROJECT_NAME STREQUAL "obs-studio")
   set(BUILD_OUT_OF_TREE OFF)
@@ -9,6 +15,8 @@ endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCOPE)
 
 project(${_name} VERSION ${_version})
+string(JSON CBM_DISPLAY_NAME GET "${buildspec}" displayName)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/buildspec.json")
 
 include(compilerconfig)
 include(defaults)
@@ -43,27 +51,78 @@ PROPERTIES AUTOMOC ON
             AUTOUIC ON
             AUTORCC ON)
 
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/version.h)
+configure_file(version.h.in "${CMAKE_CURRENT_BINARY_DIR}/cbm-version.hpp")
+target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 if(OS_WINDOWS)
   configure_file(cmake/windows/resources/installer-Windows.iss.in "${CMAKE_CURRENT_BINARY_DIR}/installer-Windows.generated.iss")
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
+  runtime-config.cpp
+  runtime-config.hpp
+  destination-policy.cpp
+  destination-policy.hpp
+  endpoint-policy.cpp
+  endpoint-policy.hpp
+  url-validation.hpp
+  https-policy.cpp
+  https-policy.hpp
+  platform-policy.cpp
+  platform-policy.hpp
   config-dialog.cpp
   config-utils.cpp
   output-dialog.cpp
-  stream-key-input.cpp
   multistream.cpp
 	resources.qrc
 	config-dialog.hpp
 	config-utils.hpp
 	output-dialog.hpp
-	stream-key-input.hpp
     multistream.hpp)
 
 if(BUILD_OUT_OF_TREE)
-	set_target_properties_plugin(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+  set_target_properties_plugin(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+  target_add_resource(${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+  option(CBM_BUILD_TESTS "Build offline endpoint policy tests" OFF)
+  if(CBM_BUILD_TESTS)
+    enable_testing()
+    add_executable(runtime-config-tests tests/runtime-config-tests.cpp runtime-config.cpp destination-policy.cpp platform-policy.cpp endpoint-policy.cpp)
+    target_include_directories(runtime-config-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(runtime-config-tests PRIVATE Qt6::Core OBS::libobs)
+    add_test(NAME runtime-config COMMAND runtime-config-tests)
+    add_test(NAME plugin-identity COMMAND "${CMAKE_COMMAND}"
+      "-DMODULE_NAME=$<TARGET_FILE_BASE_NAME:${PROJECT_NAME}>"
+      "-DMODULE_VERSION=${PROJECT_VERSION}"
+      "-DBUNDLE_ID=${MACOS_BUNDLEID}"
+      "-DAPP_ID=${UUID_APP}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/plugin-identity.cmake")
+    add_executable(credential-store-tests tests/credential-store-tests.cpp credential-store.hpp)
+    target_include_directories(credential-store-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(credential-store-tests PRIVATE Qt6::Core)
+    add_test(NAME credential-store COMMAND credential-store-tests)
+    add_executable(output-dialog-tests tests/output-dialog-tests.cpp output-dialog.cpp output-dialog.hpp platform-policy.cpp endpoint-policy.cpp)
+    set_target_properties(output-dialog-tests PROPERTIES AUTOMOC ON)
+    target_include_directories(output-dialog-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(output-dialog-tests PRIVATE Qt6::Widgets OBS::libobs)
+    add_test(NAME output-dialog COMMAND output-dialog-tests)
+    set_tests_properties(output-dialog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(destination-policy-tests tests/destination-policy-tests.cpp destination-policy.cpp platform-policy.cpp endpoint-policy.cpp)
+    target_include_directories(destination-policy-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(destination-policy-tests PRIVATE Qt6::Core OBS::libobs)
+    add_test(NAME destination-policy COMMAND destination-policy-tests)
+    add_executable(endpoint-policy-tests tests/endpoint-policy-tests.cpp endpoint-policy.cpp)
+    target_include_directories(endpoint-policy-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(endpoint-policy-tests PRIVATE Qt6::Core)
+    add_test(NAME endpoint-policy COMMAND endpoint-policy-tests)
+    add_executable(platform-policy-tests tests/platform-policy-tests.cpp platform-policy.cpp endpoint-policy.cpp)
+    target_include_directories(platform-policy-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(platform-policy-tests PRIVATE Qt6::Core)
+    add_test(NAME platform-policy COMMAND platform-policy-tests)
+    add_executable(https-policy-tests tests/https-policy-tests.cpp https-policy.cpp platform-policy.cpp endpoint-policy.cpp)
+    target_include_directories(https-policy-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(https-policy-tests PRIVATE Qt6::Core)
+    add_test(NAME https-policy COMMAND https-policy-tests)
+  endif()
 else()
-	set_target_properties_obs(${PROJECT_NAME} PROPERTIES FOLDER "plugins/aitum" PREFIX "")
+	set_target_properties_obs(${PROJECT_NAME} PROPERTIES FOLDER "plugins/church-broadcast-manager" PREFIX "")
 endif()

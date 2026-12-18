@@ -1,3 +1,4 @@
+// Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
 1 VERSIONINFO
  FILEVERSION ${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
  PRODUCTVERSION ${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
@@ -16,12 +17,12 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "${PLUGIN_AUTHOR}"
-            VALUE "FileDescription", "${PROJECT_NAME}"
+            VALUE "FileDescription", "${CBM_DISPLAY_NAME}"
             VALUE "FileVersion", "${PROJECT_VERSION}"
             VALUE "InternalName", "${PROJECT_NAME}"
-            VALUE "LegalCopyright", "(C) ${CURRENT_YEAR} ${PLUGIN_AUTHOR}"
-            VALUE "OriginalFilename", "${PROJECT_NAME}"
-            VALUE "ProductName", "${PROJECT_NAME}"
+            VALUE "LegalCopyright", "(C) ${CURRENT_YEAR} ${PLUGIN_AUTHOR}. Based on Aitum Multistream by Aitum and Exeldro."
+            VALUE "OriginalFilename", "${PROJECT_NAME}.dll"
+            VALUE "ProductName", "${CBM_DISPLAY_NAME}"
             VALUE "ProductVersion", "${PROJECT_VERSION}"
         END
     END

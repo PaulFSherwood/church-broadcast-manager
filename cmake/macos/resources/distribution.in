@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!-- Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity. -->
 <installer-gui-script minSpecVersion="1.0">
     <options
         rootVolumeOnly="true"
@@ -6,11 +7,11 @@
         customize="never"
         allow-external-scripts="no" />
     <domains enable_currentUserHome="true" enable_anywhere="false" enable_localSystem="false" />
-    <title>@CMAKE_PROJECT_NAME@</title>
+    <title>@CBM_DISPLAY_NAME@</title>
     <choices-outline>
         <line choice="obs-plugin" />
     </choices-outline>
-    <choice id="obs-plugin" title="@CMAKE_PROJECT_NAME@" description="">
+    <choice id="obs-plugin" title="@CBM_DISPLAY_NAME@" description="">
         <pkg-ref id="@MACOS_BUNDLEID@" />
     </choice>
     <pkg-ref id="@MACOS_BUNDLEID@" version="@CMAKE_PROJECT_VERSION@">#@CMAKE_PROJECT_NAME@.pkg</pkg-ref>

@@ -1,3 +1,4 @@
+; Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
 #define MyAppName "@CMAKE_PROJECT_NAME@"
 #define MyAppVersion "@CMAKE_PROJECT_VERSION@"
 #define MyAppPublisher "@PLUGIN_AUTHOR@"
@@ -7,8 +8,8 @@
 ; NOTE: The value of AppId uniquely identifies this application.
 ; Do not use the same AppId value in installers for other applications.
 ; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)
-AppId={{@UUID_APP@}}
-AppName={#MyAppName}
+AppId=@UUID_APP@
+AppName=@CBM_DISPLAY_NAME@
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
@@ -16,7 +17,7 @@ AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 DefaultDirName={code:GetDirName}
 AppendDefaultDirName=no
-DefaultGroupName={#MyAppName}
+DefaultGroupName=@CBM_DISPLAY_NAME@
 OutputBaseFilename={#MyAppName}-{#MyAppVersion}-windows-installer
 Compression=lzma
 SolidCompression=yes
