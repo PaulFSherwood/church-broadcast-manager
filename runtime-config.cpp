@@ -82,7 +82,14 @@ static bool validProfiles(const QByteArray &bytes)
 					return false;
 				destinations.insert(id);
 			}
+			if (row.contains("cbm_revision") &&
+			    (QUuid(row.value("cbm_revision").toString()).isNull() || !row.contains("cbm_id") ||
+			     !item.contains("cbm_profile_id")))
+				return false;
+			if (row.contains("cbm_pending") && !row.value("cbm_pending").isBool())
+				return false;
 			if (row.isEmpty() || row.contains("key") || row.contains("stream_key") ||
+			    row.contains("cbm_available") || row.contains("cbm_warning") || row.contains("cbm_draft") ||
 			    row.contains("cbm_binding") || row.contains("cbm_activation") ||
 			    (row.contains("enabled") && (!row.value("enabled").isBool() || row.value("enabled").toBool())))
 				return false;
@@ -101,6 +108,9 @@ void revokeProfile(obs_data_t *profile)
 		setEnabled(row, false);
 		obs_data_erase(row, "stream_key");
 		obs_data_erase(row, "key");
+		obs_data_erase(row, "cbm_available");
+		obs_data_erase(row, "cbm_warning");
+		obs_data_erase(row, "cbm_draft");
 	}
 }
 
@@ -242,12 +252,7 @@ bool saveConfig(const QString &path, obs_data_t *config, const QByteArray *expec
 		OBSDataAutoRelease copy = obs_data_create();
 		obs_data_apply(copy, profile);
 		clearAuthorizations(copy); // Detached destination rows only.
-		OBSDataArrayAutoRelease rows = obs_data_get_array(copy, "outputs");
-		for (size_t j = 0; j < obs_data_array_count(rows); ++j) {
-			OBSDataAutoRelease row = obs_data_array_item(rows, j);
-			obs_data_erase(row, "stream_key");
-			obs_data_erase(row, "key");
-		}
+		revokeProfile(copy);
 		obs_data_array_push_back(copies, copy);
 	}
 	obs_data_set_array(disk, "profiles", copies);

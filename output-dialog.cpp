@@ -65,13 +65,14 @@ CbmOutputDialog::CbmOutputDialog(QDialog *parent, const QString &platformId, con
 	buildForm(false, otherNames, platformId);
 }
 
-CbmOutputDialog::CbmOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames)
+CbmOutputDialog::CbmOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames,
+				 bool retainStored)
 	: QDialog(parent), outputName(name), outputServer(server), outputKey(key)
 {
-	buildForm(true, otherNames);
+	buildForm(true, otherNames, {}, retainStored);
 }
 
-void CbmOutputDialog::buildForm(bool editing, const QStringList &otherNames, const QString &platformId)
+void CbmOutputDialog::buildForm(bool editing, const QStringList &otherNames, const QString &platformId, bool retainStored)
 {
 	setWindowTitle(textFor(editing ? "EditOutputWindowTitle" : "NewOutputWindowTitle"));
 	setMinimumWidth(420);
@@ -104,7 +105,12 @@ void CbmOutputDialog::buildForm(bool editing, const QStringList &otherNames, con
 	form->addRow(textFor("OutputName"), name);
 	form->addRow(textFor("Server"), server);
 	form->addRow(textFor("CustomStreamKey"), key);
+#ifdef CBM_WITH_SECRET_SERVICE
+	auto hint = new QLabel(retainStored ? tr("Leave blank to keep the key for this server. Changing the key requires renewed approval.")
+					  : tr("Save to the system keyring when you accept Settings. Enable the stream to authorize it."));
+#else
 	auto hint = new QLabel(textFor("SessionKeyHint"));
+#endif
 	hint->setWordWrap(true);
 	form->addRow(hint);
 
@@ -139,11 +145,12 @@ void CbmOutputDialog::buildForm(bool editing, const QStringList &otherNames, con
 		connect(owner, &QDialog::rejected, this, &QDialog::reject);
 	form->addRow(buttons);
 
-	auto valid = [name, server, key, otherNames, routes] {
+	auto valid = [name, server, key, otherNames, routes, retainStored, original = outputServer] {
 		const int index = server->currentIndex();
 		return index >= 0 && index < routes.size() && routes[index].address == server->currentData().toString() &&
 		       !name->text().trimmed().isEmpty() && !otherNames.contains(name->text()) &&
-		       !key->text().trimmed().isEmpty();
+		       (!key->text().trimmed().isEmpty() ||
+			(retainStored && key->text().isEmpty() && server->currentData().toString() == original));
 	};
 	auto update = [save, valid] { save->setEnabled(valid()); };
 	connect(name, &QLineEdit::textChanged, this, update);

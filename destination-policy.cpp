@@ -22,10 +22,15 @@ const char *streamKey(obs_data_t *row)
 	return obs_data_get_string(row, obs_data_has_user_value(row, "stream_key") ? "stream_key" : "key");
 }
 
-static QString platformFor(obs_data_t *row)
+bool hasCredential(obs_data_t *row)
 {
-	if (QString::fromUtf8(obs_data_get_string(row, "name")).trimmed().isEmpty() ||
-	    QString::fromUtf8(streamKey(row)).trimmed().isEmpty())
+	return obs_data_get_bool(row, "cbm_available") || *obs_data_get_string(row, "cbm_draft") ||
+	       !QString::fromUtf8(streamKey(row)).trimmed().isEmpty();
+}
+
+QString destinationPlatform(obs_data_t *row)
+{
+	if (QString::fromUtf8(obs_data_get_string(row, "name")).trimmed().isEmpty())
 		return {};
 
 	const auto address = QString::fromUtf8(server(row));
@@ -43,11 +48,10 @@ static QString platformFor(obs_data_t *row)
 
 bool configured(obs_data_t *row)
 {
-	return !platformFor(row).isEmpty();
+	return hasCredential(row) && !destinationPlatform(row).isEmpty();
 }
 
-// No persistent trust store exists yet. Authenticate the complete row in
-// memory, excluding only the tag itself and the editor's expansion state.
+// The session tag is independent of durable approval. Never serialize key bytes to JSON.
 static QByteArray binding(obs_data_t *row)
 {
 	static const QByteArray sessionKey = [] {
@@ -60,6 +64,8 @@ static QByteArray binding(obs_data_t *row)
 	obs_data_apply(copy, row);
 	obs_data_erase(copy, "cbm_binding");
 	obs_data_erase(copy, "expanded");
+	obs_data_erase(copy, "stream_key");
+	obs_data_erase(copy, "key");
 	const char *json = obs_data_get_json(copy);
 	if (!json || !*json)
 		return {};
@@ -67,7 +73,11 @@ static QByteArray binding(obs_data_t *row)
 	const auto document = QJsonDocument::fromJson(json);
 	if (!document.isObject())
 		return {};
-	const auto payload = document.toJson(QJsonDocument::Compact);
+	auto payload = document.toJson(QJsonDocument::Compact);
+	for (auto field : {"stream_key", "key"}) {
+		payload.append(obs_data_has_user_value(row, field) ? '\1' : '\0');
+		payload.append(obs_data_get_string(row, field)).append('\0');
+	}
 	return QMessageAuthenticationCode::hash(payload, sessionKey, QCryptographicHash::Sha256).toHex();
 }
 
@@ -101,8 +111,8 @@ bool setEnabled(obs_data_t *row, bool enabled)
 	if (!enabled)
 		return true;
 
-	const auto platform = platformFor(row);
-	if (platform.isEmpty() || !ensureDestinationId(row))
+	const auto platform = destinationPlatform(row);
+	if (!hasCredential(row) || platform.isEmpty() || !ensureDestinationId(row))
 		return false;
 	obs_data_set_string(row, "cbm_platform", platform.toUtf8().constData());
 	obs_data_set_string(row, "cbm_activation", QUuid::createUuid().toByteArray().constData());
@@ -134,9 +144,9 @@ DestinationTicket ticketFor(obs_data_t *row)
 		return {};
 	DestinationTicket ticket{QString::fromUtf8(obs_data_get_string(row, "cbm_id")),
 				 QString::fromUtf8(obs_data_get_string(row, "cbm_activation"))};
-	const auto platform = platformFor(row);
+	const auto platform = destinationPlatform(row);
 	if (QUuid(ticket.destination).isNull() || QUuid(ticket.activation).isNull() || platform.isEmpty() ||
-	    platform != QString::fromUtf8(obs_data_get_string(row, "cbm_platform")))
+	    !hasCredential(row) || platform != QString::fromUtf8(obs_data_get_string(row, "cbm_platform")))
 		return {};
 	const auto tag = binding(row);
 	if (tag.isEmpty() || tag != obs_data_get_string(row, "cbm_binding"))

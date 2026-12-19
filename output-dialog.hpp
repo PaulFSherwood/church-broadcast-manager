@@ -18,12 +18,13 @@ class CbmOutputDialog : public QDialog {
 public:
 	enum { Back = 2 };
 	CbmOutputDialog(QDialog *parent, const QString &platformId, const QStringList &otherNames);
-	CbmOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames);
+	CbmOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames,
+			bool retainStored = false);
 
 	QString outputName;
 	QString outputServer;
 	QString outputKey;
 
 private:
-	void buildForm(bool editing, const QStringList &otherNames, const QString &platformId = {});
+	void buildForm(bool editing, const QStringList &otherNames, const QString &platformId = {}, bool retainStored = false);
 };

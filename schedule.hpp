@@ -41,7 +41,7 @@ struct Occurrence {
 	QString issue;
 };
 
-enum class CredentialIssue { NoneKnown, Missing, Expired };
+enum class CredentialIssue { NoneKnown, Missing, Expired, Inaccessible };
 struct StreamChoice {
 	QString name, platform, label;
 	bool ready = false;

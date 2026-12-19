@@ -16,6 +16,8 @@ struct DestinationTicket {
 
 const char *server(obs_data_t *row);
 const char *streamKey(obs_data_t *row);
+QString destinationPlatform(obs_data_t *row);
+bool hasCredential(obs_data_t *row);
 bool ensureDestinationId(obs_data_t *row);
 void clearAuthorizations(obs_data_t *profile);
 bool configured(obs_data_t *row);

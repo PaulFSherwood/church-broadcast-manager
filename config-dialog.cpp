@@ -7,6 +7,7 @@
 // Modified by the Church Broadcast Manager project on 2026-12-17. Removed update and promotional UI and kept local help and credit.
 #include "config-dialog.hpp"
 #include "destination-policy.hpp"
+#include <QUuid>
 #include "schedule-page.hpp"
 #include <QMessageBox>
 #include <QStyle>
@@ -251,7 +252,7 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 			auto s = obs_data_create();
 			obs_data_set_bool(s, "enabled", false);
 
-			cbm::editDestination(s, stream.outputName, stream.outputServer, stream.outputKey);
+			editStream(s, stream.outputName, stream.outputServer, stream.outputKey);
 
 			obs_data_array_push_back(outputs, s);
 			AddServer(mainOutputsLayout, s, outputs);
@@ -890,7 +891,8 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 		otherNames.removeOne(QString::fromUtf8(obs_data_get_string(settings, "name")));
 		auto outputDialog = new CbmOutputDialog(this, obs_data_get_string(settings, "name"),
 						     cbm::server(settings),
-						     cbm::streamKey(settings), otherNames);
+						     cbm::streamKey(settings), otherNames,
+						     !*cbm::streamKey(settings) && cbm::hasCredential(settings));
 
 		outputDialog->setWindowModality(Qt::WindowModal);
 		outputDialog->setModal(true);
@@ -899,7 +901,7 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 			if (!settings)
 				return;
 
-			cbm::editDestination(settings, outputDialog->outputName, outputDialog->outputServer, outputDialog->outputKey);
+			editStream(settings, outputDialog->outputName, outputDialog->outputServer, outputDialog->outputKey);
 
 			// Reload
 			LoadSettings(main_settings);
@@ -916,7 +918,11 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 
 	auto enable = new cbm::VisibleCheckBox(QString::fromUtf8(obs_frontend_get_locale_string("Enable")));
 	enable->setChecked(!cbm::ticketFor(settings).activation.isEmpty());
+#ifdef CBM_WITH_SECRET_SERVICE
+	enable->setToolTip(tr("Save authorization in the keyring. Review and enable again after changing stream settings."));
+#else
 	enable->setToolTip(tr("Enable for this profile session. Re-enable after editing settings, restarting OBS or switching profiles."));
+#endif
 	enable->setEnabled(cbm::configured(settings));
 	if (!enable->isEnabled())
 		enable->setToolTip(tr("Enter an approved RTMPS address and stream key to enable this destination."));
@@ -933,12 +939,36 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 	server_title_layout->addWidget(removeButton, 0, Qt::AlignRight);
 
 	serverLayout->addRow(server_title_layout);
+	if (*obs_data_get_string(settings, "cbm_warning")) {
+		auto warning = new QLabel(QString::fromUtf8(obs_data_get_string(settings, "cbm_warning")));
+		warning->setWordWrap(true);
+		serverLayout->addRow(warning);
+	}
 
 	serverLayout->addRow(advancedGroup);
 
 	serverGroup->setLayout(serverLayout);
 
 	outputsLayout->addRow(serverGroup);
+}
+
+void CbmSettingsDialog::editStream(obs_data_t *row, const QString &name, const QString &server, const QString &key)
+{
+#ifdef CBM_WITH_SECRET_SERVICE
+	// Only an opaque replacement ID participates in the editor's session tag.
+	cbm::editDestination(row, name, server, {});
+	obs_data_erase(row, "stream_key");
+	if (!key.isEmpty()) {
+		cbm::setEnabled(row, false);
+		replacements.remove(obs_data_get_string(row, "cbm_draft"));
+		const auto token = QUuid::createUuid().toByteArray();
+		replacements.insert(token, key.toUtf8());
+		obs_data_set_string(row, "cbm_draft", token.constData());
+		obs_data_erase(row, "cbm_warning");
+	}
+#else
+	cbm::editDestination(row, name, server, key);
+#endif
 }
 
 void CbmSettingsDialog::LoadSettings(obs_data_t *settings)

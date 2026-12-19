@@ -16,6 +16,8 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QInputDialog>
+#include <QEventLoop>
+#include <QThread>
 #include <QMainWindow>
 #include <QMessageBox>
 #include <QPushButton>
@@ -247,7 +249,7 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 	configButton->setToolTip(QString::fromUtf8(obs_module_text("BroadcastManagerSettings")));
 	QPushButton::connect(configButton, &QPushButton::clicked, [this] {
 		const bool alreadyBound = current_config && ProfileMatches();
-		if (configDialog || !SelectProfile()) // Selection loads disabled settings only.
+		if (configDialog || !SelectProfile())
 			return;
 		const auto opened = generation;
 		CbmSettingsDialog editor((QMainWindow *)obs_frontend_get_main_window());
@@ -268,15 +270,28 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 		const bool accepted = editor.exec() == QDialog::Accepted;
 		configDialog = nullptr;
 		if (generation == opened && current_config == originalProfile.Get()) {
-			if (!ProfileMatches() || (accepted && !cbm::commitProfile(moduleSettingsPath(), choice, settings))) {
+			bool valid = ProfileMatches();
+			QString problem = tr("Settings changed or could not be saved. Check the CBM file.");
+			if (valid && accepted) {
+#ifdef CBM_WITH_SECRET_SERVICE
+				valid = runCredentials([settings, keys = editor.draftKeys()](auto &vault) {
+					return vault.save(settings, keys);
+				});
+				if (credentials && !credentials->warning.isEmpty())
+					problem = credentials->warning;
+#else
+				valid = cbm::commitProfile(moduleSettingsPath(), choice, settings);
+#endif
+			}
+			if (!valid && generation == opened) {
 				DetachProfile();
-				QMessageBox::warning(this, tr("CBM disabled"), tr("Settings changed or could not be saved. Check the CBM file."));
-			} else if (accepted) {
+				QMessageBox::warning(this, tr("CBM disabled"), problem);
+			} else if (valid && accepted) {
 				obs_data_release(current_config);
 				current_config = settings;
 				obs_data_addref(current_config);
 				LoadSettings();
-			} else if (!alreadyBound) {
+			} else if (!alreadyBound && generation == opened) {
 				DetachProfile();
 			}
 		}
@@ -423,6 +438,11 @@ bool CbmDock::ProfileMatches() const
 void CbmDock::DetachProfile()
 {
 	++generation;
+#ifdef CBM_WITH_SECRET_SERVICE
+	if (credentials)
+		credentials->cancel();
+	credentials.reset();
+#endif
 	// Drop delayed frames too. Only this dock's successfully started outputs
 	// are in this collection. Native OBS streaming is independent.
 	cbm::leaveProfile(current_config, outputs, obs_output_force_stop);
@@ -438,14 +458,70 @@ void CbmDock::DetachProfile()
 		LoadSettings();
 }
 
+#ifdef CBM_WITH_SECRET_SERVICE
+// Keep the UI responsive to profile changes while serializing vault calls.
+// Only detached rows reach the worker. Drain it before releasing those rows.
+bool CbmDock::runCredentials(std::function<bool(cbm::ProfileCredentials &)> task)
+{
+	if (busy || !credentials)
+		return false;
+	busy = true;
+	auto vault = credentials;
+	const auto started = generation;
+	bool ok = false;
+	QEventLoop wait;
+	QTimer timeout;
+	timeout.setSingleShot(true);
+	connect(&timeout, &QTimer::timeout, &wait, [vault] { vault->cancel(); });
+	std::unique_ptr<QThread> worker(QThread::create([&] { ok = task(*vault); }));
+	connect(worker.get(), &QThread::finished, &wait, &QEventLoop::quit, Qt::QueuedConnection);
+	timeout.start(30000);
+	worker->start();
+	wait.exec(QEventLoop::ExcludeUserInputEvents);
+	worker->wait();
+	busy = false;
+	if (!ok || generation != started || credentials != vault || !timeout.isActive())
+		return false;
+	choice = vault->choice;
+	return ProfileMatches();
+}
+
+bool CbmDock::refreshCredentials()
+{
+	OBSDataAutoRelease copy = obs_data_create();
+	obs_data_apply(copy, current_config);
+	cbm::clearAuthorizations(copy);
+	const auto opened = generation;
+	if (!runCredentials([&](auto &vault) { return vault.refresh(copy); })) {
+		if (opened == generation) {
+			DetachProfile();
+			QMessageBox::warning(this, tr("CBM disabled"), tr("Could not verify settings or keyring. Reopen CBM settings."));
+		}
+		return false;
+	}
+	obs_data_release(current_config);
+	current_config = copy.Get();
+	obs_data_addref(current_config);
+	LoadSettings();
+	return true;
+}
+#endif
+
 bool CbmDock::SelectProfile()
 {
 	if (!ready || !outputs.empty()) {
 		QMessageBox::warning(this, tr("CBM settings"), tr("Wait for profile loading and active outputs to finish."));
 		return false;
 	}
+#ifdef CBM_WITH_SECRET_SERVICE
+	if (busy)
+		return false;
+	if (current_config && ProfileMatches())
+		return refreshCredentials();
+#else
 	if (current_config && ProfileMatches())
 		return true;
+#endif
 	DetachProfile();
 	const auto start = generation;
 	QString name, path;
@@ -489,8 +565,13 @@ bool CbmDock::SelectProfile()
 	boundPath = path;
 	current_config = profile.Get();
 	obs_data_addref(current_config);
+#ifdef CBM_WITH_SECRET_SERVICE
+	credentials = std::make_shared<cbm::ProfileCredentials>(moduleSettingsPath(), choice);
+	return refreshCredentials();
+#else
 	LoadSettings();
 	return true;
+#endif
 }
 
 void CbmDock::LoadSettings()
@@ -553,6 +634,7 @@ void CbmDock::LoadOutput(obs_data_t *output_data)
 		name += QStringLiteral(" — ") + QString::fromUtf8(obs_frontend_get_locale_string("PluginManager.Status.Disabled"));
 	auto streamName = new QLabel(name);
 	streamName->setTextFormat(Qt::PlainText);
+	streamName->setToolTip(QString::fromUtf8(obs_data_get_string(output_data, "cbm_warning")));
 	streamName->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
 	l2->addWidget(streamName, 1);
 
@@ -643,6 +725,25 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 	// Keep the service inputs independent of any later edits to the live row.
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_apply(settings, reviewed);
+#ifdef CBM_WITH_SECRET_SERVICE
+	QByteArray key;
+	QPointer<QPushButton> guard(streamButton);
+	const bool verifiedKey = runCredentials([&](auto &vault) {
+		key = vault.read(settings);
+		return !key.isEmpty();
+	});
+	if (!verifiedKey || !guard || !cbm::matchesReviewedDestination(reviewed, settings)) {
+		if (generation == requested) {
+			const auto reason = credentials ? credentials->warning : QString();
+			cbm::setEnabled(reviewed, false);
+			if (outputs.empty())
+				LoadSettings();
+			QMessageBox::warning(this, tr("Stream disabled"),
+					     reason.isEmpty() ? tr("Reopen CBM settings to check credentials.") : reason);
+		}
+		return false;
+	}
+#endif
 
 	const char *name = obs_data_get_string(settings, "name");
 	for (const auto &entry : outputs)
@@ -757,7 +858,12 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 	auto server = cbm::server(settings);
 	auto s = obs_data_create();
 	obs_data_set_string(s, "server", server);
+#ifdef CBM_WITH_SECRET_SERVICE
+	obs_data_set_string(s, "key", key.constData());
+	key.fill(0);
+#else
 	obs_data_set_string(s, "key", cbm::streamKey(settings));
+#endif
 	const auto service_name = CBM_MODULE_NAME ".service." + ticket.destination.toStdString();
 	auto service = obs_service_create("rtmp_custom", service_name.c_str(), s, nullptr);
 	obs_data_release(s);

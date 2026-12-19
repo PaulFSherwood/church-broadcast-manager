@@ -56,6 +56,8 @@ private:
 	void RefreshProperties(obs_properties_t *properties, QFormLayout *layout);
 
 	obs_data_t *main_settings = nullptr;
+	void editStream(obs_data_t *row, const QString &name, const QString &server, const QString &key);
+	QHash<QByteArray, QByteArray> replacements;
 
 	std::map<obs_property_t *, QWidget *> encoder_property_widgets;
 	std::map<QWidget *, obs_properties_t *> video_encoder_properties;
@@ -85,6 +87,7 @@ public:
 	~CbmSettingsDialog();
 
 	void LoadSettings(obs_data_t *settings);
+	const auto &draftKeys() const { return replacements; }
 	QStringList activeMainOutputs;
 	void LoadOutputStats(const std::vector<OBSOutput> &ownedOutputs, const std::vector<video_t *> &oldVideos);
 

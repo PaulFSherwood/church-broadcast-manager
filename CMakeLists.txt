@@ -1,3 +1,5 @@
+# Modified by Church Broadcast Manager on 2026-12-19. Build the optional Linux Secret Service adapter and isolated checks.
+# Modified by Church Broadcast Manager on 2026-12-19. Compile shared authorization and synthetic restart checks.
 # Modified by Church Broadcast Manager on 2026-12-19. Build the local Schedule tab and offline checks.
 # Modified by Church Broadcast Manager on 2026-12-18. Exercise the stream chooser with its bundled icons.
 # Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
@@ -61,6 +63,9 @@ if(OS_WINDOWS)
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
+  authorization-coordinator.cpp
+  authorization-coordinator.hpp
+  credential-store.hpp
   schedule.cpp
   schedule.hpp
   schedule-page.cpp
@@ -112,6 +117,11 @@ if(BUILD_OUT_OF_TREE)
     target_include_directories(credential-store-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(credential-store-tests PRIVATE Qt6::Core)
     add_test(NAME credential-store COMMAND credential-store-tests)
+    add_executable(authorization-tests tests/authorization-tests.cpp authorization-coordinator.cpp
+                   platform-policy.cpp endpoint-policy.cpp)
+    target_include_directories(authorization-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(authorization-tests PRIVATE Qt6::Core)
+    add_test(NAME authorization COMMAND authorization-tests)
     add_executable(output-dialog-tests tests/output-dialog-tests.cpp output-dialog.cpp output-dialog.hpp
                    config-utils.cpp resources.qrc platform-policy.cpp endpoint-policy.cpp)
     set_target_properties(output-dialog-tests PROPERTIES AUTOMOC ON AUTORCC ON)
@@ -138,4 +148,28 @@ if(BUILD_OUT_OF_TREE)
   endif()
 else()
 	set_target_properties_obs(${PROJECT_NAME} PROPERTIES FOLDER "plugins/church-broadcast-manager" PREFIX "")
+endif()
+
+if(OS_LINUX)
+  option(CBM_WITH_SECRET_SERVICE "Compile the Linux Secret Service adapter" OFF)
+  if(CBM_WITH_SECRET_SERVICE)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1>=0.20)
+    set(cbm_secret_sources native-credential-store.cpp native-credential-store.hpp
+                           secret-service-store.cpp secret-service-store.hpp)
+    target_sources(${PROJECT_NAME} PRIVATE ${cbm_secret_sources} profile-credentials.cpp profile-credentials.hpp)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE CBM_WITH_SECRET_SERVICE=1)
+    target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::LIBSECRET)
+    if(BUILD_OUT_OF_TREE AND CBM_BUILD_TESTS)
+      find_package(Python3 REQUIRED COMPONENTS Interpreter)
+      add_executable(secret-service-tests tests/secret-service-tests.cpp ${cbm_secret_sources}
+                     profile-credentials.cpp runtime-config.cpp schedule.cpp destination-policy.cpp
+                     authorization-coordinator.cpp platform-policy.cpp endpoint-policy.cpp)
+      target_include_directories(secret-service-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+      target_link_libraries(secret-service-tests PRIVATE Qt6::Core OBS::libobs PkgConfig::LIBSECRET)
+      add_test(NAME secret-service COMMAND "${Python3_EXECUTABLE}" -I
+               "${CMAKE_CURRENT_SOURCE_DIR}/tests/secret-service-session.py" "$<TARGET_FILE:secret-service-tests>")
+      set_tests_properties(secret-service PROPERTIES TIMEOUT 90)
+    endif()
+  endif()
 endif()

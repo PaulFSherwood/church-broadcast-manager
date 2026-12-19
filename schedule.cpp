@@ -150,6 +150,8 @@ QString StreamChoice::warning() const
 		issues << "missing stream key";
 	else if (credential == CredentialIssue::Expired)
 		issues << "expired credentials";
+	else if (credential == CredentialIssue::Inaccessible)
+		issues << "check keyring or stream settings";
 	if (!ready && issues.isEmpty())
 		issues << "authorization required";
 	return issues.join(" · ");
@@ -176,9 +178,9 @@ Streams scheduleStreams(obs_data_t *profile)
 				continue;
 			const auto ticket = ticketFor(row);
 			const bool ready = !ticket.activation.isEmpty() && resolveDestination(rows, ticket).Get() == row.Get();
-			// Session keys have no expiry metadata. Never infer expiration from a missing grant.
-			const auto issue = QString::fromUtf8(streamKey(row)).trimmed().isEmpty() ? CredentialIssue::Missing
-												 : CredentialIssue::NoneKnown;
+			const auto issue = hasCredential(row) ? CredentialIssue::NoneKnown
+					   : *obs_data_get_string(row, "cbm_revision") ? CredentialIssue::Inaccessible
+										       : CredentialIssue::Missing;
 			result.insert(id.toString(QUuid::WithoutBraces),
 				      {name, route.platformId, platforms.value(route.platformId).displayName, ready,
 				       !obs_data_get_bool(row, "enabled"), issue});
