@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified by Church Broadcast Manager on 2026-12-19. Identify disabled destinations.
 #pragma once
 
 #include <obs.hpp>
@@ -15,6 +16,7 @@ struct DestinationTicket {
 
 const char *server(obs_data_t *row);
 const char *streamKey(obs_data_t *row);
+bool ensureDestinationId(obs_data_t *row);
 void clearAuthorizations(obs_data_t *profile);
 bool configured(obs_data_t *row);
 bool setEnabled(obs_data_t *row, bool enabled);

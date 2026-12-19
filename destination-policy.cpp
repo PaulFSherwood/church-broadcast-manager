@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified by Church Broadcast Manager on 2026-12-19. Separate permanent IDs from activation.
 #include "destination-policy.hpp"
 #include "platform-policy.hpp"
 
@@ -83,6 +84,15 @@ void clearAuthorizations(obs_data_t *profile)
 	obs_data_set_array(profile, "outputs", copy);
 }
 
+bool ensureDestinationId(obs_data_t *row)
+{
+	if (!row)
+		return false;
+	if (!obs_data_has_user_value(row, "cbm_id"))
+		obs_data_set_string(row, "cbm_id", QUuid::createUuid().toByteArray().constData());
+	return !QUuid(QString::fromUtf8(obs_data_get_string(row, "cbm_id"))).isNull();
+}
+
 bool setEnabled(obs_data_t *row, bool enabled)
 {
 	obs_data_set_bool(row, "enabled", false);
@@ -92,10 +102,8 @@ bool setEnabled(obs_data_t *row, bool enabled)
 		return true;
 
 	const auto platform = platformFor(row);
-	if (platform.isEmpty())
+	if (platform.isEmpty() || !ensureDestinationId(row))
 		return false;
-	if (QUuid(QString::fromUtf8(obs_data_get_string(row, "cbm_id"))).isNull())
-		obs_data_set_string(row, "cbm_id", QUuid::createUuid().toByteArray().constData());
 	obs_data_set_string(row, "cbm_platform", platform.toUtf8().constData());
 	obs_data_set_string(row, "cbm_activation", QUuid::createUuid().toByteArray().constData());
 	obs_data_set_bool(row, "enabled", true);
@@ -111,6 +119,7 @@ bool setEnabled(obs_data_t *row, bool enabled)
 
 void editDestination(obs_data_t *row, const QString &name, const QString &address, const QString &key)
 {
+	ensureDestinationId(row);
 	if (name != QString::fromUtf8(obs_data_get_string(row, "name")) || address != QString::fromUtf8(server(row)) ||
 	    key != QString::fromUtf8(streamKey(row)))
 		setEnabled(row, false);
@@ -180,6 +189,7 @@ OBSDataArrayAutoRelease copyDestinations(obs_data_array_t *rows, bool importing)
 		if (importing) {
 			setEnabled(draft, false);
 			obs_data_erase(draft, "cbm_id");
+			ensureDestinationId(draft);
 		}
 		obs_data_array_push_back(copy, draft);
 	}

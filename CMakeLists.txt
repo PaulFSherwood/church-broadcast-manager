@@ -1,3 +1,4 @@
+# Modified by Church Broadcast Manager on 2026-12-19. Build the local Schedule tab and offline checks.
 # Modified by Church Broadcast Manager on 2026-12-18. Exercise the stream chooser with its bundled icons.
 # Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 # Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
@@ -60,6 +61,10 @@ if(OS_WINDOWS)
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
+  schedule.cpp
+  schedule.hpp
+  schedule-page.cpp
+  schedule-page.hpp
   runtime-config.cpp
   runtime-config.hpp
   destination-policy.cpp
@@ -87,7 +92,13 @@ if(BUILD_OUT_OF_TREE)
   option(CBM_BUILD_TESTS "Build offline endpoint policy tests" OFF)
   if(CBM_BUILD_TESTS)
     enable_testing()
-    add_executable(runtime-config-tests tests/runtime-config-tests.cpp runtime-config.cpp destination-policy.cpp platform-policy.cpp endpoint-policy.cpp)
+    add_executable(schedule-tests tests/schedule-tests.cpp schedule.cpp schedule-page.cpp runtime-config.cpp
+                   destination-policy.cpp platform-policy.cpp endpoint-policy.cpp)
+    target_include_directories(schedule-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(schedule-tests PRIVATE Qt6::Widgets OBS::libobs)
+    add_test(NAME schedule COMMAND schedule-tests)
+    set_tests_properties(schedule PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(runtime-config-tests tests/runtime-config-tests.cpp runtime-config.cpp schedule.cpp destination-policy.cpp platform-policy.cpp endpoint-policy.cpp)
     target_include_directories(runtime-config-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(runtime-config-tests PRIVATE Qt6::Core OBS::libobs)
     add_test(NAME runtime-config COMMAND runtime-config-tests)

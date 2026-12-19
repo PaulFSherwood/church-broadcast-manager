@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified by Church Broadcast Manager on 2026-12-19. Validate profile schedules and stream identities.
+#include "schedule.hpp"
 #include "runtime-config.hpp"
 #include "cbm-version.hpp"
 #include "destination-policy.hpp"
@@ -68,8 +70,18 @@ static bool validProfiles(const QByteArray &bytes)
 		}
 		if (item.contains("outputs") && !item.value("outputs").isArray())
 			return false;
+		if (item.contains("cbm_schedule") && (!item.contains("cbm_profile_id") ||
+						      !parseSchedule(item.value("cbm_schedule").toObject())))
+			return false;
+		QSet<QUuid> destinations;
 		for (const auto &value : item.value("outputs").toArray()) {
 			const auto row = value.toObject();
+			if (row.contains("cbm_id")) {
+				const QUuid id(row.value("cbm_id").toString());
+				if (id.isNull() || destinations.contains(id))
+					return false;
+				destinations.insert(id);
+			}
 			if (row.isEmpty() || row.contains("key") || row.contains("stream_key") ||
 			    row.contains("cbm_binding") || row.contains("cbm_activation") ||
 			    (row.contains("enabled") && (!row.value("enabled").isBool() || row.value("enabled").toBool())))
@@ -116,6 +128,13 @@ OBSDataAutoRelease chooseProfile(const QString &path, ProfileChoice &choice, con
 	obs_data_set_string(profile, "cbm_profile_id", choice.id.constData());
 	obs_data_set_string(profile, "name", name.toUtf8().constData());
 	revokeProfile(profile);
+	// Adopt legacy rows in the selected in-memory draft only. Cancel leaves disk untouched.
+	OBSDataArrayAutoRelease rows = obs_data_get_array(profile, "outputs");
+	for (size_t i = 0; i < obs_data_array_count(rows); ++i) {
+		OBSDataAutoRelease row = obs_data_array_item(rows, i);
+		if (!ensureDestinationId(row))
+			return {};
+	}
 	return profile;
 }
 

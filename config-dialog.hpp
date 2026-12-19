@@ -1,3 +1,4 @@
+// Modified by Church Broadcast Manager on 2026-12-19. Add a profile-local Schedule page.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Disable delegated vertical streaming and restrict authorization to the current profile session.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Protect active controls and expose reviewed vertical settings.
@@ -21,6 +22,10 @@
 #include <QString>
 #include <QToolButton>
 
+namespace cbm {
+class SchedulePage;
+}
+
 class CbmSettingsDialog : public QDialog {
 	Q_OBJECT
 	Q_PROPERTY(QIcon generalIcon READ GetGeneralIcon WRITE SetGeneralIcon DESIGNABLE true)
@@ -34,6 +39,7 @@ class CbmSettingsDialog : public QDialog {
 	Q_PROPERTY(QIcon advancedIcon READ GetAdvancedIcon WRITE SetAdvancedIcon DESIGNABLE true)
 private:
 	QListWidget *listWidget;
+	cbm::SchedulePage *schedule;
 
 	QIcon GetGeneralIcon() const;
 	QIcon GetAppearanceIcon() const;

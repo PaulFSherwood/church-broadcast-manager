@@ -1,3 +1,4 @@
+// Modified by Church Broadcast Manager on 2026-12-19. Size the dock for its streams and allow scrolling.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Revoke on profile transitions and require explicit identity.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
@@ -18,7 +19,7 @@
 #include <QMainWindow>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QScrollArea>
+#include "stream-scroll-area.hpp"
 #include <QVBoxLayout>
 #include <util/config-file.h>
 #include <util/platform.h>
@@ -118,6 +119,8 @@ config_t *get_user_config(void)
 
 CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 {
+	setMinimumSize(260, 150);
+	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 	// Main layout
 	mainLayout = new QVBoxLayout;
 	mainLayout->setContentsMargins(0, 0, 0, 0);
@@ -226,13 +229,7 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 
 	tl->addStretch(1);
 
-	QScrollArea *scrollArea = new QScrollArea;
-	scrollArea->setWidget(t);
-	scrollArea->setWidgetResizable(true);
-	scrollArea->setLineWidth(0);
-	scrollArea->setFrameShape(QFrame::NoFrame);
-	scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-	mainLayout->addWidget(scrollArea, 1);
+	mainLayout->addWidget(new cbm::StreamScrollArea(t), 1);
 
 	// Bottom Button Row
 	auto buttonRow = new QHBoxLayout;
@@ -554,7 +551,10 @@ void CbmDock::LoadOutput(obs_data_t *output_data)
 	streamButton->setProperty("cbmDestinationDisabled", disabled);
 	if (disabled)
 		name += QStringLiteral(" — ") + QString::fromUtf8(obs_frontend_get_locale_string("PluginManager.Status.Disabled"));
-	l2->addWidget(new QLabel(name), 1);
+	auto streamName = new QLabel(name);
+	streamName->setTextFormat(Qt::PlainText);
+	streamName->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
+	l2->addWidget(streamName, 1);
 
 	streamButton->setMinimumHeight(30);
 	streamButton->setObjectName(QStringLiteral("cbmDestinationStream"));

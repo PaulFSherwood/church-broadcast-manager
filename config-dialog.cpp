@@ -1,3 +1,4 @@
+// Modified by Church Broadcast Manager on 2026-12-19. Manage local events independently of encoders.
 // Modified by Church Broadcast Manager on 2026-12-18. Add streams through a platform chooser.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
@@ -6,8 +7,11 @@
 // Modified by the Church Broadcast Manager project on 2026-12-17. Removed update and promotional UI and kept local help and credit.
 #include "config-dialog.hpp"
 #include "destination-policy.hpp"
+#include "schedule-page.hpp"
+#include <QMessageBox>
+#include <QStyle>
 
-#include <QCheckBox>
+#include "visible-check.hpp"
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -59,6 +63,7 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 
 	listWidget = new QListWidget(this);
+	listWidget->setObjectName("settingsNavigation");
 
 	listWidget->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
 	listWidget->setMaximumWidth(180);
@@ -72,6 +77,8 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 	listwidgetitem = new QListWidgetItem(listWidget);
 	listwidgetitem->setIcon(QIcon(QString::fromUtf8(":/settings/images/settings/stream.svg")));
 	listwidgetitem->setText(QString::fromUtf8(obs_module_text("MainCanvas")));
+
+	new QListWidgetItem(style()->standardIcon(QStyle::SP_FileDialogDetailedView), tr("Schedule"), listWidget);
 
 	listwidgetitem = new QListWidgetItem(listWidget);
 	listwidgetitem->setIcon(QIcon(QString::fromUtf8(":/settings/images/settings/stream.svg")));
@@ -146,6 +153,9 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 	scrollArea->setLineWidth(0);
 	scrollArea->setFrameShape(QFrame::NoFrame);
 	settingsPages->addWidget(scrollArea);
+
+	schedule = new cbm::SchedulePage;
+	settingsPages->addWidget(schedule);
 
 	auto verticalOutputsPage = new QGroupBox;
 	verticalOutputsPage->setProperty("customTitle", QVariant(true));
@@ -241,10 +251,7 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 			auto s = obs_data_create();
 			obs_data_set_bool(s, "enabled", false);
 
-			// Set the info from the output dialog
-			obs_data_set_string(s, "name", stream.outputName.toUtf8().constData());
-			obs_data_set_string(s, "stream_server", stream.outputServer.toUtf8().constData());
-			obs_data_set_string(s, "stream_key", stream.outputKey.toUtf8().constData());
+			cbm::editDestination(s, stream.outputName, stream.outputServer, stream.outputKey);
 
 			obs_data_array_push_back(outputs, s);
 			AddServer(mainOutputsLayout, s, outputs);
@@ -296,7 +303,11 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 	auto buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 
 	connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
-	connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	connect(buttonBox, &QDialogButtonBox::rejected, this, [this] {
+		if (!schedule->changed() || QMessageBox::question(this, tr("Schedule"), tr("Discard unsaved schedule changes?"),
+							       QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard)
+			reject();
+	});
 
 	QHBoxLayout *bottomLayout = new QHBoxLayout;
 	bottomLayout->addWidget(version, 1, Qt::AlignLeft);
@@ -319,7 +330,7 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 	// Button connects for general page, clean this up in the future when we abstract pages
 	connect(generalMainButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(1); });
 
-	connect(generalVerticalButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(2); });
+	connect(generalVerticalButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(3); });
 
 	connect(generalHelpButton, &QPushButton::clicked, [this] { listWidget->setCurrentRow(listWidget->count() - 1); });
 }
@@ -390,7 +401,7 @@ void CbmSettingsDialog::SetAppearanceIcon(const QIcon &icon)
 void CbmSettingsDialog::SetStreamIcon(const QIcon &icon)
 {
 	listWidget->item(1)->setIcon(icon);
-	listWidget->item(2)->setIcon(icon);
+	listWidget->item(3)->setIcon(icon);
 	generalVerticalButton->setIcon(icon);
 	generalMainButton->setIcon(icon);
 }
@@ -810,7 +821,7 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 		audioEncoder->setCurrentIndex(-1);
 	audioEncoder->setCurrentIndex(audio_encoder_index);
 
-	auto advancedButton = new QCheckBox(QString::fromUtf8(obs_module_text("EditEncoderSettings")));
+	auto advancedButton = new cbm::VisibleCheckBox(QString::fromUtf8(obs_module_text("EditEncoderSettings")));
 	advancedButton->setCheckable(true);
 	advancedButton->setChecked(advanced);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
@@ -843,6 +854,8 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 	removeButton->setProperty("themeID", QVariant(QString::fromUtf8("removeIconSmall")));
 	removeButton->setProperty("class", "icon-minus");
 	connect(removeButton, &QPushButton::clicked, [this, outputsLayout, serverGroup, settings, outputs] {
+		if (!schedule->confirmStreamChange(settings, true))
+			return;
 		outputsLayout->removeWidget(serverGroup);
 		serverGroup->hide();
 		serverGroup->deleteLater();
@@ -864,6 +877,8 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 	editButton->setProperty("class", "icon-gear");
 
 	connect(editButton, &QPushButton::clicked, [this, settings, outputs] {
+		if (!schedule->confirmStreamChange(settings, false))
+			return;
 		QStringList otherNames;
 		obs_data_array_enum(
 			outputs,
@@ -899,13 +914,17 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 	editButton->setEnabled(!active);
 	removeButton->setEnabled(!active);
 
-	auto enable = new QCheckBox(QString::fromUtf8(obs_frontend_get_locale_string("Enable")));
+	auto enable = new cbm::VisibleCheckBox(QString::fromUtf8(obs_frontend_get_locale_string("Enable")));
 	enable->setChecked(!cbm::ticketFor(settings).activation.isEmpty());
 	enable->setToolTip(tr("Enable for this profile session. Re-enable after editing settings, restarting OBS or switching profiles."));
 	enable->setEnabled(cbm::configured(settings));
 	if (!enable->isEnabled())
 		enable->setToolTip(tr("Enter an approved RTMPS address and stream key to enable this destination."));
-	connect(enable, &QCheckBox::clicked, enable, [settings, enable](bool checked) {
+	connect(enable, &QCheckBox::clicked, enable, [this, settings, enable](bool checked) {
+		if (!checked && !schedule->confirmStreamChange(settings, false)) {
+			enable->setChecked(true);
+			return;
+		}
 		if (!cbm::setEnabled(settings, checked))
 			enable->setChecked(false);
 	});
@@ -929,6 +948,7 @@ void CbmSettingsDialog::LoadSettings(obs_data_t *settings)
 		RemoveLayoutItem(i);
 	}
 	main_settings = settings;
+	schedule->setProfile(settings);
 	auto outputs = obs_data_get_array(settings, "outputs");
 	obs_data_array_enum(
 		outputs,
@@ -947,7 +967,7 @@ void CbmSettingsDialog::AddProperty(obs_properties_t *properties, obs_property_t
 {
 	obs_property_type type = obs_property_get_type(property);
 	if (type == OBS_PROPERTY_BOOL) {
-		auto widget = new QCheckBox(QString::fromUtf8(obs_property_description(property)));
+		auto widget = new cbm::VisibleCheckBox(QString::fromUtf8(obs_property_description(property)));
 		widget->setChecked(obs_data_get_bool(settings, obs_property_name(property)));
 		layout->addWidget(widget);
 		if (!obs_property_visible(property)) {
