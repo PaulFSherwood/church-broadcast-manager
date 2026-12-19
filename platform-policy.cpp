@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified by Church Broadcast Manager on 2026-12-18. Preserve the configured default through route filtering.
 #include "platform-policy.hpp"
 #include <QStringList>
 
@@ -41,12 +42,14 @@ QList<StreamingPreset> streamingPresets(const PlatformDefinitions &definitions)
 	QList<StreamingPreset> presets;
 	QHash<QString, int> occurrences;
 	for (const auto &id : ids) {
-		for (const auto &rule : policies.value(id)) {
+		const auto &rules = policies[id];
+		for (qsizetype index = 0; index < rules.size(); ++index) {
+			const auto &rule = rules[index];
 			auto address = QStringLiteral("rtmps://") + rule.host + ":" + QString::number(rule.port) + rule.path;
 			if (!rule.query.isEmpty())
 				address += "?" + rule.query;
 			if (validateEndpoint(policies, id, address) == EndpointResult::Allowed) {
-				presets.append({id, address});
+				presets.append({id, address, index == 0});
 				++occurrences[address];
 			}
 		}

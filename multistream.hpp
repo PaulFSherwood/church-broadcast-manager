@@ -1,3 +1,4 @@
+// Modified by the Church Broadcast Manager project on 2026-12-18. Track explicit CBM profile choices.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Disable delegated vertical streaming and restrict authorization to the current profile session.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Added explicit destination enablement controls.
@@ -6,6 +7,7 @@
 
 #include "config-dialog.hpp"
 #include "destination-policy.hpp"
+#include "runtime-config.hpp"
 #include <QPointer>
 #include <obs.h>
 #include <obs-frontend-api.h>
@@ -14,6 +16,8 @@
 #include <QString>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <string>
+#include <vector>
 
 class CbmSettingsDialog;
 
@@ -21,7 +25,11 @@ class CbmDock : public QFrame {
 	Q_OBJECT
 
 private:
-	CbmSettingsDialog *configDialog = nullptr;
+	QPointer<CbmSettingsDialog> configDialog;
+	cbm::ProfileChoice choice;
+	QString boundName, boundPath;
+	quint64 generation = 0;
+	bool ready = false;
 
 	obs_data_t *current_config = nullptr;
 
@@ -35,13 +43,22 @@ private:
 	video_t *mainVideo = nullptr;
 	std::vector<video_t *> oldVideo;
 
-	std::vector<std::tuple<std::string, obs_output_t *, QPointer<QPushButton>>> outputs;
+	struct OwnedOutput {
+		std::string name;
+		obs_output_t *output;
+		obs_service_t *service;
+		QPointer<QPushButton> button;
+		bool stopping = false;
+	};
+	std::vector<OwnedOutput> outputs;
+	void ReleaseOutput(const OwnedOutput &entry);
 	bool exiting = false;
 
-	void LoadSettingsFile();
+	bool SelectProfile();
+	bool ProfileMatches() const;
+	void DetachProfile();
 	void LoadSettings();
 	void LoadOutput(obs_data_t *data);
-	void SaveSettings();
 
 	bool StartOutput(const cbm::DestinationTicket &ticket, QPushButton *streamButton);
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified by Church Broadcast Manager on 2026-12-18. Identify the default server for new streams.
 #pragma once
 
 #include "endpoint-policy.hpp"
@@ -40,6 +41,7 @@ struct PlatformCapabilities {
 
 struct PlatformDefinition {
 	QString displayName;
+	// The first configured route is the creation default. Never promote a backup during validation.
 	QList<EndpointRule> streaming;
 	QList<AuthenticationRule> authentication;
 	QList<ApiRule> api;
@@ -59,6 +61,7 @@ struct DestinationSelection {
 struct StreamingPreset {
 	QString platformId;
 	QString address;
+	bool isDefault = false;
 };
 
 [[nodiscard]] QList<StreamingPreset> streamingPresets(const PlatformDefinitions &definitions);

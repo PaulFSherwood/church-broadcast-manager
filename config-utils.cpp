@@ -1,3 +1,4 @@
+// Modified by Church Broadcast Manager on 2026-12-18. Allow translated stream labels to fit.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Match platform icons only to exact reviewed presets.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Removed the donation icon helper.
@@ -49,7 +50,7 @@ QToolButton *ConfigUtils::generateMenuButton(QString title, QIcon icon)
 	button->setIconSize(QSize(32, 32));
 	button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
 	button->setStyleSheet(
-		"min-width: 110px; max-width: 110px; min-height: 90px; max-height: 90px; padding-top: 16px; font-weight: bold;");
+		"min-width: 110px; min-height: 90px; max-height: 90px; padding-top: 16px; font-weight: bold;");
 
 	return button;
 }

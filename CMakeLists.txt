@@ -1,3 +1,4 @@
+# Modified by Church Broadcast Manager on 2026-12-18. Exercise the stream chooser with its bundled icons.
 # Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 # Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
 # Modified by the Church Broadcast Manager project on 2026-12-18. Add offline credential interface tests.
@@ -100,8 +101,9 @@ if(BUILD_OUT_OF_TREE)
     target_include_directories(credential-store-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(credential-store-tests PRIVATE Qt6::Core)
     add_test(NAME credential-store COMMAND credential-store-tests)
-    add_executable(output-dialog-tests tests/output-dialog-tests.cpp output-dialog.cpp output-dialog.hpp platform-policy.cpp endpoint-policy.cpp)
-    set_target_properties(output-dialog-tests PROPERTIES AUTOMOC ON)
+    add_executable(output-dialog-tests tests/output-dialog-tests.cpp output-dialog.cpp output-dialog.hpp
+                   config-utils.cpp resources.qrc platform-policy.cpp endpoint-policy.cpp)
+    set_target_properties(output-dialog-tests PROPERTIES AUTOMOC ON AUTORCC ON)
     target_include_directories(output-dialog-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(output-dialog-tests PRIVATE Qt6::Widgets OBS::libobs)
     add_test(NAME output-dialog COMMAND output-dialog-tests)

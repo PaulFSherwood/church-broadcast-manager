@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified by Church Broadcast Manager on 2026-12-18. Check default selection after filtering.
 #include "platform-policy.hpp"
 
 #include <cstdio>
@@ -41,6 +42,11 @@ int main()
 	check(streamingPresets(extended).size() == 4, "invalid route excluded");
 	extended["ambiguous"].streaming = extended.value("youtube").streaming;
 	check(streamingPresets(extended).size() == 2, "ambiguous routes excluded");
+	auto conflict = production;
+	conflict["duplicate"].streaming.append(production.value("youtube").streaming.first());
+	const auto filtered = streamingPresets(conflict);
+	check(filtered.size() == 2 && filtered.last().platformId == "youtube" && !filtered.last().isDefault,
+	      "ambiguous primary never promotes backup");
 
 	auto checkDefaults = [&](const PlatformDefinition &platform) {
 		check(platform.authentication.isEmpty(), "no authentication routes");

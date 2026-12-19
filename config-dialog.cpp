@@ -1,3 +1,4 @@
+// Modified by Church Broadcast Manager on 2026-12-18. Add streams through a platform chooser.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Isolate runtime names, configuration and diagnostics.
 // Modified by the Church Broadcast Manager project on 2026-12-18. Establish independent build, module and package identity.
 // Modified by the Church Broadcast Manager project on 2026-12-17. Disable delegated vertical streaming and restrict authorization to the current profile session.
@@ -208,7 +209,9 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 	addButton->setProperty("themeID", QVariant(QString::fromUtf8("addIconSmall")));
 	addButton->setProperty("class", "icon-plus");
 
-	connect(addButton, &QPushButton::clicked, [this] {
+	connect(addButton, &QPushButton::clicked, this, [this] {
+		if (!main_settings)
+			return;
 		QStringList otherNames;
 		auto main_outputs = obs_data_get_array(main_settings, "outputs");
 		obs_data_array_enum(
@@ -219,14 +222,16 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 			&otherNames);
 		obs_data_array_release(main_outputs);
 		otherNames.removeDuplicates();
-		auto outputDialog = new CbmOutputDialog(this, otherNames);
-
-		outputDialog->setWindowModality(Qt::WindowModal);
-		outputDialog->setModal(true);
-
-		if (outputDialog->exec() == QDialog::Accepted) {
-			// create a new output
-			if (!main_settings)
+		while (isVisible()) {
+			CbmPlatformDialog chooser(this);
+			if (chooser.exec() != QDialog::Accepted || !isVisible())
+				return;
+			CbmOutputDialog stream(this, chooser.platformId, otherNames);
+			const int result = stream.exec();
+			if (result == CbmOutputDialog::Back)
+				continue;
+			// A profile transition rejects the enclosing settings dialog.
+			if (result != QDialog::Accepted || !isVisible() || !main_settings)
 				return;
 			auto outputs = obs_data_get_array(main_settings, "outputs");
 			if (!outputs) {
@@ -237,17 +242,16 @@ CbmSettingsDialog::CbmSettingsDialog(QMainWindow *parent) : QDialog(parent)
 			obs_data_set_bool(s, "enabled", false);
 
 			// Set the info from the output dialog
-			obs_data_set_string(s, "name", outputDialog->outputName.toUtf8().constData());
-			obs_data_set_string(s, "stream_server", outputDialog->outputServer.toUtf8().constData());
-			obs_data_set_string(s, "stream_key", outputDialog->outputKey.toUtf8().constData());
+			obs_data_set_string(s, "name", stream.outputName.toUtf8().constData());
+			obs_data_set_string(s, "stream_server", stream.outputServer.toUtf8().constData());
+			obs_data_set_string(s, "stream_key", stream.outputKey.toUtf8().constData());
 
 			obs_data_array_push_back(outputs, s);
 			AddServer(mainOutputsLayout, s, outputs);
 			obs_data_array_release(outputs);
 			obs_data_release(s);
+			return;
 		}
-
-		delete outputDialog;
 	});
 
 	streaming_title_layout->addWidget(addButton, 0, Qt::AlignRight);
@@ -876,7 +880,7 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 		outputDialog->setWindowModality(Qt::WindowModal);
 		outputDialog->setModal(true);
 
-		if (outputDialog->exec() == QDialog::Accepted) { // edit an output
+		if (outputDialog->exec() == QDialog::Accepted && isVisible()) { // edit an output
 			if (!settings)
 				return;
 
