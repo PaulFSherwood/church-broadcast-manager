@@ -15,11 +15,6 @@
 #include <QIcon>
 #include <QToolButton>
 
-#include "obs.h"
-#include "obs-module.h"
-#include "obs-frontend-api.h"
-#include <util/dstr.h>
-
 // Generate buttons for default/custom stuff
 QPushButton *ConfigUtils::generateButton(QString buttonText)
 {

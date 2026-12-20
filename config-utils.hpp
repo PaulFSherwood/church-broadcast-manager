@@ -10,7 +10,6 @@
 #include <QIcon>
 #include <QString>
 #include <QToolButton>
-#include "obs.h"
 
 class ConfigUtils {
 public:
