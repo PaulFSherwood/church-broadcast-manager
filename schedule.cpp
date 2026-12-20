@@ -246,9 +246,9 @@ std::optional<Schedule> parseSchedule(const QJsonObject &object)
 		e.fold = Fold(item["fold"].toInt());
 		e.series = item["series"].toString();
 		e.original = QDate::fromString(item["original"].toString(), Qt::ISODate);
-		for (const auto &ref : item["destinations"].toArray())
+		for (const auto ref : item["destinations"].toArray())
 			e.destinations.insert(ref.toObject()["id"].toString(), ref.toObject()["platform"].toString());
-		for (const auto &skip : item["excluded"].toArray()) {
+		for (const auto skip : item["excluded"].toArray()) {
 			const auto date = QDate::fromString(skip.toObject()["date"].toString(), Qt::ISODate);
 			if (!date.isValid())
 				return {};
