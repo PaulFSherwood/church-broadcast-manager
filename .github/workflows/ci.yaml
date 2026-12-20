@@ -25,7 +25,7 @@ jobs:
         include:
           - runner: ubuntu-26.04
             platform: linux-x86_64
-          - runner: macos-15
+          - runner: macos-26
             platform: macos-arm64
     defaults:
       run:
@@ -34,6 +34,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Verify Apple Silicon, Xcode and macOS SDK for OBS 33.0.2
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+        run: |
+          arch=$(uname -m)
+          xcode=$(xcodebuild -version | awk '/^Xcode / {print $2}')
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          platform=$(xcrun --sdk macosx --show-sdk-platform-version)
+          echo "Architecture $arch, Xcode $xcode, macOS SDK $sdk, platform $platform"
+          if [[ $arch != arm64 || $xcode != 26.5 || $sdk != 26.5 || $platform != 26.5 ]]; then
+            echo "::error::Expected Apple Silicon with Xcode 26.5 and macOS SDK 26.5"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
 
       - name: Check out official OBS 33.0.2 sources for the Apple Silicon SDK
         if: runner.os == 'macOS'
