@@ -31,7 +31,7 @@ static Status failure(CredentialError error)
 static bool publicSettings(const QJsonValue &value)
 {
 	if (value.isArray()) {
-		for (const auto &item : value.toArray())
+		for (const auto item : value.toArray())
 			if (!publicSettings(item))
 				return false;
 	} else if (value.isObject()) {

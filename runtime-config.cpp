@@ -25,10 +25,10 @@ static qsizetype members(const QJsonValue &value)
 	if (value.isObject()) {
 		const auto object = value.toObject();
 		count += object.size();
-		for (const auto &child : object)
+		for (const auto child : object)
 			count += members(child);
 	} else if (value.isArray()) {
-		for (const auto &child : value.toArray())
+		for (const auto child : value.toArray())
 			count += members(child);
 	}
 	return count;
@@ -52,7 +52,7 @@ static bool validProfiles(const QByteArray &bytes)
 		return false;
 	QSet<QUuid> ids;
 	QSet<QString> legacy;
-	for (const auto &entry : root.value("profiles").toArray()) {
+	for (const auto entry : root.value("profiles").toArray()) {
 		const auto item = entry.toObject();
 		const auto label = item.value("name").toString();
 		if (label.trimmed().isEmpty() || label.contains(QChar::Null))
@@ -74,7 +74,7 @@ static bool validProfiles(const QByteArray &bytes)
 						      !parseSchedule(item.value("cbm_schedule").toObject())))
 			return false;
 		QSet<QUuid> destinations;
-		for (const auto &value : item.value("outputs").toArray()) {
+		for (const auto value : item.value("outputs").toArray()) {
 			const auto row = value.toObject();
 			if (row.contains("cbm_id")) {
 				const QUuid id(row.value("cbm_id").toString());
