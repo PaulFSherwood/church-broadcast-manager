@@ -4,6 +4,7 @@
 set -euo pipefail
 build=${1:?build directory}
 sdk=${2:?OBS SDK prefix}
+python3 -I .github/scripts/ci-verify-tests.py
 common=(-DCBM_BUILD_TESTS=ON "-DCBM_CI_SDK_ROOT=$sdk")
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)

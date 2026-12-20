@@ -43,7 +43,12 @@ else:
     binary = stage / (module + ".plugin") / "Contents/MacOS" / module
     if output("lipo", "-archs", binary).strip() != "arm64":
         sys.exit("Expected an arm64 plugin")
-    links = output("otool", "-L", binary)
+    # The first line names the inspected binary, including its runner workspace.
+    heading, _, links = output("otool", "-L", binary).partition("\n")
+    if heading not in (f"{binary}:", f"{binary} (architecture arm64):"):
+        sys.exit("Unexpected otool filename heading")
+    if not links.strip() or any(not line.startswith((" ", "\t")) for line in links.splitlines()):
+        sys.exit("Missing or malformed otool dependency entries")
     if any(path in links for path in ("/Users/", "/opt/homebrew/", "/.deps/")):
         sys.exit("Runner-specific dependency in plugin")
 if not all(name in links for name in ("libobs", "obs-frontend-api", "Qt")):
