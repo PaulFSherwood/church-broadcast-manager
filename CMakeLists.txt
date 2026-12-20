@@ -1,3 +1,4 @@
+# Modified by Church Broadcast Manager on 2026-12-20. Check the CI SDK and keep runner paths out of the module.
 # Modified by Church Broadcast Manager on 2026-12-19. Build the optional Linux Secret Service adapter and isolated checks.
 # Modified by Church Broadcast Manager on 2026-12-19. Compile shared authorization and synthetic restart checks.
 # Modified by Church Broadcast Manager on 2026-12-19. Build the local Schedule tab and offline checks.
@@ -33,6 +34,17 @@ target_link_libraries(${PROJECT_NAME} PRIVATE OBS::libobs)
 if(BUILD_OUT_OF_TREE)
   find_package(libobs REQUIRED)
   find_package(obs-frontend-api REQUIRED)
+  if(CBM_CI_SDK_ROOT)
+    foreach(package IN ITEMS libobs obs-frontend-api)
+      cmake_path(IS_PREFIX CBM_CI_SDK_ROOT "${${package}_DIR}" NORMALIZE from_sdk)
+      if(NOT from_sdk OR NOT "${${package}_VERSION}" VERSION_EQUAL "33.0.2")
+        message(FATAL_ERROR "CI requires ${package} 33.0.2 from the pinned SDK")
+      endif()
+      message(STATUS "Verified ${package} ${${package}_VERSION}")
+    endforeach()
+    # Tests must still be able to load the extracted SDK on the runner.
+    set_property(TARGET ${PROJECT_NAME} PROPERTY SKIP_BUILD_RPATH TRUE)
+  endif()
   target_link_libraries(${PROJECT_NAME} PRIVATE OBS::obs-frontend-api)
 else()
   target_link_libraries(${PROJECT_NAME} PRIVATE OBS::frontend-api)

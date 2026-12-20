@@ -8,6 +8,23 @@
 .vscode
 .idea
 .deps/
+/CBM_CHAT_HANDOFF.md
+/project-history/
+/tests/vm/
+/diagnostics/
+/artifacts/
+/.env
+/.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+*.keychain-db
+*.log
+*.dmp
+core
+core.[0-9]*
 
 # ignore generated files
 *.generated.*

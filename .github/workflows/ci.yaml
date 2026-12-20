@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Church Broadcast Manager, 2026-12-20. Public test artifacts only.
+name: CBM test builds
+
+on:
+  push:
+    branches: [development]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cbm-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'PaulFSherwood/church-broadcast-manager' && !github.event.deleted
+    name: OBS 33.0.2 · ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            platform: linux-x86_64
+          - runner: macos-15
+            platform: macos-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out official OBS 33.0.2 sources for the Apple Silicon SDK
+        if: runner.os == 'macOS'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: obsproject/obs-studio
+          ref: 3047d4a4fd5cc32767338a6dd218ada532f51043
+          path: .deps/obs
+          persist-credentials: false
+
+      - name: Prepare Apple Silicon SDK
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/ci-macos-sdk.sh "$RUNNER_TEMP/sdk"
+
+      - name: Prepare Linux SDK and private keyring test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake ninja-build pkg-config python3 libsimde-dev \
+            qt6-base-dev qt6-qpa-plugins qt6-svg-plugins libsecret-1-dev \
+            dbus-daemon libglib2.0-bin gnome-keyring \
+            libavcodec62 libavformat62 libavutil60 libswscale9 libswresample6 \
+            libjansson4 libx11-xcb1 libpulse0 libwayland-client0 libxkbcommon0
+          deb="$RUNNER_TEMP/obs.deb"
+          curl --proto '=https' -fsSL --retry 3 --max-time 180 -o "$deb" \
+            https://github.com/obsproject/obs-studio/releases/download/33.0.2/OBS-Studio-33.0.2-Ubuntu-26.04-x86_64.deb
+          echo "ba2269e16c46c004eda8276bc7334f64fd462f29126dc2fd995f079e86093259  $deb" | sha256sum --check
+          dpkg-deb --extract "$deb" "$RUNNER_TEMP/obs"
+          mv "$RUNNER_TEMP/obs/usr/local" "$RUNNER_TEMP/sdk"
+
+      - name: Build, test and verify the module
+        run: bash .github/scripts/ci-build.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/sdk" "$PWD/.deps/obs/.deps"
+
+      - name: Package only the verified module and runtime resources
+        run: python3 -I .github/scripts/ci-package.py "$RUNNER_TEMP/build" "$RUNNER_TEMP/cbm-test" "$GITHUB_SHA"
+
+      - name: Upload public test archive and SHA-256
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cbm-test-obs33.0.2-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cbm-test/cbm-*.tar.gz
+            ${{ runner.temp }}/cbm-test/cbm-*.zip
+            ${{ runner.temp }}/cbm-test/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: false

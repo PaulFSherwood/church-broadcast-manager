@@ -1,3 +1,4 @@
+# Modified by Church Broadcast Manager on 2026-12-20. Use a pinned external SDK in CI.
 # CMake macOS defaults module
 
 include_guard(GLOBAL)
@@ -14,7 +15,11 @@ endif()
 
 include(xcode)
 
-include(buildspec)
+if(CBM_CI_SDK_ROOT)
+  list(PREPEND CMAKE_FRAMEWORK_PATH "${CBM_CI_SDK_ROOT}/Frameworks")
+else()
+  include(buildspec)
+endif()
 
 # Use Applications directory as default install destination
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
