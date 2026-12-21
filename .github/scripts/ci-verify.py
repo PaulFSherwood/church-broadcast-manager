@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 build = Path(sys.argv[1])
 expected = {
     "schedule", "runtime-config", "plugin-identity", "credential-store", "authorization",
-    "output-dialog", "destination-policy", "endpoint-policy", "platform-policy", "https-policy",
+    "output-dialog", "stream-sync", "destination-policy", "endpoint-policy", "platform-policy", "https-policy",
 }
 module = "church-broadcast-manager"
 stage = build / "rundir/Release"
