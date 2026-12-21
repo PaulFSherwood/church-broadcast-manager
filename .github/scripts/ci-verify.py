@@ -17,7 +17,9 @@ stage = build / "rundir/Release"
 system = platform.system()
 if system == "Linux":
     expected.add("secret-service")
-elif system != "Darwin":
+elif system == "Darwin":
+    expected.add("keychain")
+else:
     sys.exit("Unknown CI platform")
 
 cases = ET.parse(build / "results.xml").findall(".//testcase")

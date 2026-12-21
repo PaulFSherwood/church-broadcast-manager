@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Church Broadcast Manager, 2026-12-19. Public profile journal and Linux keyring integration.
+// Church Broadcast Manager, 2026-12-20. Public profile journal and native credential storage.
 #include "profile-credentials.hpp"
 #include "destination-policy.hpp"
 
@@ -20,14 +20,20 @@ static QString message(Status status)
 	case Status::Ready:
 	case Status::Disabled: return {};
 	case Status::Missing: return "Missing stream key. Edit this stream to enter one.";
+#ifdef CBM_WITH_KEYCHAIN
+	case Status::Locked: return "Keychain requires interaction. Unlock your Mac and reopen CBM settings.";
+	case Status::Unavailable: return "Keychain unavailable. Check your macOS login and reopen CBM settings.";
+	case Status::AccessDenied: return "Keychain access denied. Check the signed OBS application and its permissions.";
+#else
 	case Status::Locked: return "Keyring locked. Unlock it and reopen CBM settings.";
 	case Status::Unavailable: return "Keyring unavailable. Restore Secret Service and reopen CBM settings.";
 	case Status::AccessDenied: return "Keyring access denied. Check permissions and reopen CBM settings.";
+#endif
 	case Status::Rejected: return "Key rejected. Replace the key and authorize again.";
 	case Status::Pending: return "Incomplete credential change. Review and replace the key.";
 	case Status::ReviewRequired: return "Settings changed. Review and authorize again or replace the key.";
-	case Status::Ambiguous: return "Multiple keyring matches. Resolve the conflict before use.";
-	case Status::Corrupt: return "Invalid keyring record. Check secure storage.";
+	case Status::Ambiguous: return "Multiple credential matches. Resolve the conflict before use.";
+	case Status::Corrupt: return "Invalid credential record. Check secure storage.";
 	default: return "Credential verification failed. Reopen CBM settings.";
 	}
 }

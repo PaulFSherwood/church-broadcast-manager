@@ -8,7 +8,7 @@
 #include "config-dialog.hpp"
 #include "destination-policy.hpp"
 #include "runtime-config.hpp"
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 #include "profile-credentials.hpp"
 #include <functional>
 #endif
@@ -31,7 +31,7 @@ class CbmDock : public QFrame {
 private:
 	QPointer<CbmSettingsDialog> configDialog;
 	cbm::ProfileChoice choice;
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	std::shared_ptr<cbm::ProfileCredentials> credentials;
 	bool busy = false;
 	bool runCredentials(std::function<bool(cbm::ProfileCredentials &)> task);

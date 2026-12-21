@@ -19,10 +19,17 @@ case "$(uname -s)-$(uname -m)" in
     qt="$deps/obs-deps-qt6-2026-10-23-universal"
     prebuilt="$deps/obs-deps-2026-10-23-universal"
     test -d "$qt/lib/cmake/Qt6" && test -d "$prebuilt" || exit 1
-    cmake -S . -B "$build" -G Xcode "${common[@]}" \
+    if [[ ${4:-} == probe ]]; then
+      common+=(-DCBM_BUILD_KEYCHAIN_PROBE=ON)
+    fi
+    cmake -S . -B "$build" -G Xcode "${common[@]}" -DCBM_WITH_KEYCHAIN=ON \
       -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
       -DCMAKE_PREFIX_PATH="$sdk;$qt;$prebuilt" -DQt6_DIR="$qt/lib/cmake/Qt6" \
       -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+    if [[ ${4:-} == probe ]]; then
+      cmake --build "$build" --config Release --parallel 3 --target cbm-keychain-probe
+      exit 0
+    fi
     ;;
   *) echo "Unsupported CI architecture" >&2; exit 1 ;;
 esac

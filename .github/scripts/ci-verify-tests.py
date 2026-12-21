@@ -20,7 +20,7 @@ class MacDependencyTests(unittest.TestCase):
 
     def verify(self, listing, arch="arm64"):
         cases = ET.Element("testsuite")
-        for name in ("schedule", "runtime-config", "plugin-identity", "credential-store", "authorization",
+        for name in ("schedule", "runtime-config", "plugin-identity", "credential-store", "authorization", "keychain",
                      "output-dialog", "destination-policy", "endpoint-policy", "platform-policy", "https-policy"):
             ET.SubElement(cases, "testcase", name=name, status="run")
 

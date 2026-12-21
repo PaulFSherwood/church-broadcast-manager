@@ -918,8 +918,8 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 
 	auto enable = new cbm::VisibleCheckBox(QString::fromUtf8(obs_frontend_get_locale_string("Enable")));
 	enable->setChecked(!cbm::ticketFor(settings).activation.isEmpty());
-#ifdef CBM_WITH_SECRET_SERVICE
-	enable->setToolTip(tr("Save authorization in the keyring. Review and enable again after changing stream settings."));
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
+	enable->setToolTip(tr("Save authorization in secure storage. Review and enable again after changing stream settings."));
 #else
 	enable->setToolTip(tr("Enable for this profile session. Re-enable after editing settings, restarting OBS or switching profiles."));
 #endif
@@ -954,7 +954,7 @@ void CbmSettingsDialog::AddServer(QFormLayout *outputsLayout, obs_data_t *settin
 
 void CbmSettingsDialog::editStream(obs_data_t *row, const QString &name, const QString &server, const QString &key)
 {
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	// Only an opaque replacement ID participates in the editor's session tag.
 	cbm::editDestination(row, name, server, {});
 	obs_data_erase(row, "stream_key");

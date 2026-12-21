@@ -273,7 +273,7 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 			bool valid = ProfileMatches();
 			QString problem = tr("Settings changed or could not be saved. Check the CBM file.");
 			if (valid && accepted) {
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 				valid = runCredentials([settings, keys = editor.draftKeys()](auto &vault) {
 					return vault.save(settings, keys);
 				});
@@ -438,7 +438,7 @@ bool CbmDock::ProfileMatches() const
 void CbmDock::DetachProfile()
 {
 	++generation;
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	if (credentials)
 		credentials->cancel();
 	credentials.reset();
@@ -458,7 +458,7 @@ void CbmDock::DetachProfile()
 		LoadSettings();
 }
 
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 // Keep the UI responsive to profile changes while serializing vault calls.
 // Only detached rows reach the worker. Drain it before releasing those rows.
 bool CbmDock::runCredentials(std::function<bool(cbm::ProfileCredentials &)> task)
@@ -495,7 +495,7 @@ bool CbmDock::refreshCredentials()
 	if (!runCredentials([&](auto &vault) { return vault.refresh(copy); })) {
 		if (opened == generation) {
 			DetachProfile();
-			QMessageBox::warning(this, tr("CBM disabled"), tr("Could not verify settings or keyring. Reopen CBM settings."));
+			QMessageBox::warning(this, tr("CBM disabled"), tr("Could not verify settings or secure storage. Reopen CBM settings."));
 		}
 		return false;
 	}
@@ -513,7 +513,7 @@ bool CbmDock::SelectProfile()
 		QMessageBox::warning(this, tr("CBM settings"), tr("Wait for profile loading and active outputs to finish."));
 		return false;
 	}
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	if (busy)
 		return false;
 	if (current_config && ProfileMatches())
@@ -565,7 +565,7 @@ bool CbmDock::SelectProfile()
 	boundPath = path;
 	current_config = profile.Get();
 	obs_data_addref(current_config);
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	credentials = std::make_shared<cbm::ProfileCredentials>(moduleSettingsPath(), choice);
 	return refreshCredentials();
 #else
@@ -725,7 +725,7 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 	// Keep the service inputs independent of any later edits to the live row.
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_apply(settings, reviewed);
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	QByteArray key;
 	QPointer<QPushButton> guard(streamButton);
 	const bool verifiedKey = runCredentials([&](auto &vault) {
@@ -858,7 +858,7 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 	auto server = cbm::server(settings);
 	auto s = obs_data_create();
 	obs_data_set_string(s, "server", server);
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	obs_data_set_string(s, "key", key.constData());
 	key.fill(0);
 #else

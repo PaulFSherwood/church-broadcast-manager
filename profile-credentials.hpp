@@ -4,7 +4,11 @@
 
 #include "authorization-coordinator.hpp"
 #include "runtime-config.hpp"
+#if defined(CBM_WITH_KEYCHAIN)
+#include "keychain-store.hpp"
+#else
 #include "secret-service-store.hpp"
+#endif
 #include <atomic>
 
 namespace cbm {
@@ -30,7 +34,11 @@ private:
 	bool update(StreamSnapshot &live, AuthorizationCoordinator::Change action, const QByteArray &key = {});
 
 	const QString path;
+#if defined(CBM_WITH_KEYCHAIN)
+	KeychainStore store;
+#else
 	SecretServiceStore store;
+#endif
 	AuthorizationCoordinator coordinator{store, *this};
 	QUuid session;
 	Rows previous;

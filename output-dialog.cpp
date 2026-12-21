@@ -105,9 +105,9 @@ void CbmOutputDialog::buildForm(bool editing, const QStringList &otherNames, con
 	form->addRow(textFor("OutputName"), name);
 	form->addRow(textFor("Server"), server);
 	form->addRow(textFor("CustomStreamKey"), key);
-#ifdef CBM_WITH_SECRET_SERVICE
+#ifdef CBM_WITH_NATIVE_CREDENTIALS
 	auto hint = new QLabel(retainStored ? tr("Leave blank to keep the key for this server. Changing the key requires renewed approval.")
-					  : tr("Save to the system keyring when you accept Settings. Enable the stream to authorize it."));
+					  : tr("Save to secure storage when you accept Settings. Enable the stream to authorize it."));
 #else
 	auto hint = new QLabel(textFor("SessionKeyHint"));
 #endif
