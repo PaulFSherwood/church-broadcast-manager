@@ -12,6 +12,9 @@
 #include "obs-module.h"
 #include "cbm-version.hpp"
 #include "runtime-config.hpp"
+#include "visible-check.hpp"
+#include <QScopeGuard>
+#include <algorithm>
 #include <obs-frontend-api.h>
 #include <QGroupBox>
 #include <QLabel>
@@ -151,6 +154,16 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 
 	mainCanvasLayout->addLayout(mainCanvasTitleRowLayout);
 
+	syncEnabled = new cbm::VisibleCheckBox(tr("Start selected streams with OBS"));
+	syncEnabled->setObjectName("cbmSyncEnabled");
+	syncEnabled->setToolTip(tr("For this session, OBS Start and Stop also control the selected streams. Manually started streams stay independent."));
+	syncSummary = new QLabel;
+	syncSummary->setObjectName("cbmSyncSummary");
+	syncSummary->setWordWrap(true);
+	mainCanvasLayout->addWidget(syncEnabled);
+	mainCanvasLayout->addWidget(syncSummary);
+	connect(syncEnabled, &QCheckBox::toggled, this, &CbmDock::RefreshSyncControls);
+
 	// We store the actual outputs here
 	mainCanvasOutputLayout = new QVBoxLayout;
 	mainCanvasOutputLayout->setSpacing(4); // between outputs on main canvas
@@ -167,6 +180,10 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 	bisHeaderLabel->setStyleSheet(outputTitleStyle);
 
 	l2->addWidget(bisHeaderLabel, 1);
+	nativeBusy = obs_frontend_streaming_active();
+	nativeStatus = new QLabel(nativeBusy ? tr("Live") : tr("Idle"));
+	nativeStatus->setObjectName("cbmNativeStatus");
+	l2->addWidget(nativeStatus);
 
 	mainStreamButton = new QPushButton;
 	mainStreamButton->setObjectName(QStringLiteral("cbmMainStream"));
@@ -248,6 +265,8 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 	//configButton->setSizePolicy(sp2);
 	configButton->setToolTip(QString::fromUtf8(obs_module_text("BroadcastManagerSettings")));
 	QPushButton::connect(configButton, &QPushButton::clicked, [this] {
+		if (preparing || cycle)
+			return;
 		const bool alreadyBound = current_config && ProfileMatches();
 		if (configDialog || !SelectProfile())
 			return;
@@ -301,6 +320,7 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 	buttonRow->addWidget(configButton);
 
 	mainLayout->addLayout(buttonRow);
+	RefreshSyncControls();
 
 	obs_frontend_add_event_callback(frontend_event, this);
 
@@ -320,46 +340,12 @@ CbmDock::CbmDock(QWidget *parent) : QFrame(parent)
 			}
 		}
 
-		int idx = 0;
-		while (auto item = mainCanvasOutputLayout->itemAt(idx++)) {
-			auto streamGroup = item->widget();
-			if (idx == 1) {
-				auto active = obs_frontend_streaming_active();
-				foreach(QObject * c, streamGroup->children())
-				{
-					std::string cn = c->metaObject()->className();
-					if (cn == "QPushButton") {
-						auto pb = (QPushButton *)c;
-						if (pb->isChecked() != active) {
-							pb->setChecked(active);
-							outputButtonStyle(pb);
-						}
-					}
-				}
-				continue;
-			}
-			std::string name = streamGroup->property("cbmDestinationName").toString().toUtf8().constData();
-			if (name.empty()) {
-				continue;
-			}
-			for (auto it = outputs.begin(); it != outputs.end(); it++) {
-				if (it->name != name) {
-					continue;
-				}
-
-				auto active = obs_output_active(it->output);
-				foreach(QObject * c, streamGroup->children())
-				{
-					std::string cn = c->metaObject()->className();
-					if (cn == "QPushButton") {
-						auto pb = (QPushButton *)c;
-						if (pb->isChecked() != active) {
-							pb->setChecked(active);
-							outputButtonStyle(pb);
-						}
-					}
-				}
-			}
+		// A delayed CBM output is still owned until its stop signal. Poll only
+		// the native control, so delayed starts and stops keep their indicators.
+		const bool active = obs_frontend_streaming_active();
+		if (mainStreamButton->isChecked() != active) {
+			mainStreamButton->setChecked(active);
+			outputButtonStyle(mainStreamButton);
 		}
 
 	});
@@ -398,11 +384,25 @@ void CbmDock::frontend_event(enum obs_frontend_event event, void *private_data)
 		md->configButton->setEnabled(md->ready);
 		md->DetachProfile();
 	} else if (event == OBS_FRONTEND_EVENT_STREAMING_STARTING || event == OBS_FRONTEND_EVENT_STREAMING_STARTED) {
+		if (event == OBS_FRONTEND_EVENT_STREAMING_STARTING) {
+			md->nativeStatus->setText(tr("Starting"));
+			md->PrepareSync();
+		} else {
+			md->nativeStatus->setText(tr("Live"));
+			md->nativeBusy = true;
+			md->RefreshSyncControls();
+			// Leave OBS event dispatch before opening prompts or waiting on storage.
+			if (const auto source = md->cycle)
+				QTimer::singleShot(0, md, [md, source] { md->DispatchSync(source); });
+		}
 		md->mainStreamButton->setChecked(true);
 		md->outputButtonStyle(md->mainStreamButton);
 		md->mainStreamButton->setIcon(md->streamActiveIcon);
 		md->storeMainStreamEncoders();
 	} else if (event == OBS_FRONTEND_EVENT_STREAMING_STOPPING || event == OBS_FRONTEND_EVENT_STREAMING_STOPPED) {
+		md->nativeBusy = event == OBS_FRONTEND_EVENT_STREAMING_STOPPING;
+		md->nativeStatus->setText(md->nativeBusy ? tr("Stopping") : tr("Idle"));
+		md->CancelSync(false);
 		md->mainStreamButton->setChecked(false);
 		md->outputButtonStyle(md->mainStreamButton);
 	}
@@ -438,6 +438,7 @@ bool CbmDock::ProfileMatches() const
 void CbmDock::DetachProfile()
 {
 	++generation;
+	CancelSync(true);
 #ifdef CBM_WITH_NATIVE_CREDENTIALS
 	if (credentials)
 		credentials->cancel();
@@ -576,6 +577,8 @@ bool CbmDock::SelectProfile()
 
 void CbmDock::LoadSettings()
 {
+	streamRows.clear();
+	syncEnabled->setChecked(false);
 
 	auto outputs2 = current_config ? obs_data_get_array(current_config, "outputs") : nullptr;
 	int idx = 1;
@@ -596,6 +599,7 @@ void CbmDock::LoadSettings()
 		},
 		this);
 	obs_data_array_release(outputs2);
+	RefreshSyncControls();
 }
 
 void CbmDock::LoadOutput(obs_data_t *output_data)
@@ -630,13 +634,27 @@ void CbmDock::LoadOutput(obs_data_t *output_data)
 	const auto ticket = cbm::ticketFor(output_data);
 	const bool disabled = ticket.activation.isEmpty();
 	streamButton->setProperty("cbmDestinationDisabled", disabled);
-	if (disabled)
-		name += QStringLiteral(" — ") + QString::fromUtf8(obs_frontend_get_locale_string("PluginManager.Status.Disabled"));
 	auto streamName = new QLabel(name);
 	streamName->setTextFormat(Qt::PlainText);
 	streamName->setToolTip(QString::fromUtf8(obs_data_get_string(output_data, "cbm_warning")));
 	streamName->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
-	l2->addWidget(streamName, 1);
+	auto details = new QVBoxLayout;
+	details->setSpacing(2);
+	details->addWidget(streamName);
+	auto status = new QLabel(disabled ? tr("Disabled") : tr("Ready"));
+	status->setObjectName("cbmStreamStatus");
+	status->setTextFormat(Qt::PlainText);
+	status->setToolTip(streamName->toolTip());
+	details->addWidget(status);
+	l2->addLayout(details, 1);
+
+	auto select = new cbm::VisibleCheckBox(tr("Sync"));
+	select->setObjectName("cbmSyncDestination");
+	select->setAccessibleName(tr("Sync %1 with OBS").arg(name));
+	select->setToolTip(disabled ? tr("Authorize this stream in Settings first.") : tr("Include this stream in synchronized starts."));
+	l2->addWidget(select);
+	streamRows.push_back({ticket, select, status, streamButton, 0});
+	connect(select, &QCheckBox::toggled, this, &CbmDock::RefreshSyncControls);
 
 	streamButton->setMinimumHeight(30);
 	streamButton->setObjectName(QStringLiteral("cbmDestinationStream"));
@@ -671,9 +689,13 @@ void CbmDock::LoadOutput(obs_data_t *output_data)
 				if (!guard || clicked != generation)
 					return;
 				if (stop) {
-					for (const auto &entry : outputs) {
-						if (entry.button == streamButton && !entry.stopping)
-							obs_output_stop(entry.output);
+					for (auto &entry : outputs) {
+						if (entry.button == streamButton && !entry.stopping) {
+							if (entry.synced)
+								(void)streamSync.stopOne(*entry.synced);
+							StopOutput(entry);
+							break;
+						}
 					}
 				} else {
 					streamButton->setChecked(true);
@@ -693,7 +715,200 @@ void CbmDock::LoadOutput(obs_data_t *output_data)
 	mainCanvasOutputLayout->addWidget(streamGroup);
 }
 
-bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *streamButton)
+void CbmDock::SetStatus(QPushButton *button, const QString &text)
+{
+	for (const auto &row : streamRows)
+		if (button && row.button == button && row.status)
+			row.status->setText(text);
+}
+
+void CbmDock::RefreshSyncControls()
+{
+	const bool idle = ready && current_config && !nativeBusy && !preparing && !exiting && !cycle;
+	int selected = 0;
+	for (const auto &row : streamRows) {
+		const bool available = !row.ticket.activation.isEmpty();
+		row.select->setEnabled(idle && available);
+		if (available && row.select->isChecked())
+			++selected;
+	}
+	if (!selected && syncEnabled->isChecked())
+		syncEnabled->setChecked(false);
+	syncEnabled->setEnabled(idle && selected > 0);
+	configButton->setEnabled(ready && !preparing && !cycle && !exiting);
+	if (!current_config)
+		syncSummary->setText(tr("Open Settings to confirm a profile."));
+	else if (cycle)
+		syncSummary->setText(tr("Synchronized session · %1 selected").arg(selected));
+	else if (nativeBusy)
+		syncSummary->setText(tr("Sync off for this broadcast"));
+	else if (streamRows.empty())
+		syncSummary->setText(tr("Add a stream in Settings to get started."));
+	else if (!selected)
+		syncSummary->setText(tr("Select Sync on a ready stream to include it."));
+	else if (syncEnabled->isChecked())
+		syncSummary->setText(tr("Armed · %1 selected for the next OBS start").arg(selected));
+	else
+		syncSummary->setText(tr("Sync off · %1 selected").arg(selected));
+}
+
+void CbmDock::PrepareSync()
+{
+	if (nativeBusy)
+		return;
+	nativeBusy = true;
+	if (syncEnabled->isChecked() && !configDialog && !preparing && ProfileMatches()) {
+		std::vector<cbm::DestinationTicket> selected;
+		for (const auto &row : streamRows) {
+			if (!row.select->isChecked() || row.ticket.activation.isEmpty())
+				continue;
+			// An already running manual output must never be adopted by sync.
+			if (std::any_of(outputs.begin(), outputs.end(), [&](const auto &entry) { return entry.button == row.button; }))
+				continue;
+			selected.push_back(row.ticket);
+		}
+		cycle = streamSync.prepare(generation, current_config, selected);
+		for (auto &row : streamRows) {
+			if (std::any_of(selected.begin(), selected.end(), [&](const auto &t) { return t.destination == row.ticket.destination; })) {
+				row.waiting = cycle;
+				row.status->setText(tr("Waiting for OBS"));
+				row.button->setEnabled(false);
+			}
+		}
+	}
+	RefreshSyncControls();
+}
+
+void CbmDock::DispatchSync(Cycle source)
+{
+	if (!source || cycle != source || exiting || preparing)
+		return;
+	const auto batch = streamSync.takeReady(source, {generation, current_config, obs_frontend_streaming_active()});
+	for (auto &row : streamRows)
+		if (row.waiting == source && std::none_of(batch.begin(), batch.end(), [&](const auto &attempt) {
+			    return row.ticket.destination == attempt.ticket.destination;
+		    })) {
+			row.waiting = 0;
+			row.button->setEnabled(true);
+			row.status->setText(tr("Skipped"));
+		}
+	for (const auto &attempt : batch) {
+		if (source != cycle || exiting)
+			return;
+		// A nested modal loop may discard all controls. Resolve each row anew.
+		QPointer<QPushButton> button;
+		for (auto &row : streamRows)
+			if (row.waiting == source && row.ticket.destination == attempt.ticket.destination &&
+			    row.ticket.activation == attempt.ticket.activation) {
+				row.waiting = 0;
+				button = row.button;
+			}
+		if (button)
+			StartOutput(attempt.ticket, button, attempt);
+	}
+}
+
+void CbmDock::StopOutput(OwnedOutput &entry)
+{
+	if (entry.stopping || entry.stopRequested)
+		return;
+	entry.stopRequested = true;
+	SetStatus(entry.button, tr("Stopping"));
+	if (entry.button)
+		entry.button->setEnabled(false);
+	obs_output_stop(entry.output);
+}
+
+void CbmDock::CancelSync(bool revoking)
+{
+	const auto stops = streamSync.cancel(cycle);
+	cycle = 0;
+	if (revoking) {
+		// leaveProfile force-stops every owned output, including delayed stops.
+		syncEnabled->setChecked(false);
+		for (auto &row : streamRows) {
+			row.ticket = {};
+			row.waiting = 0;
+			row.select->setChecked(false);
+			row.button->setEnabled(false);
+			row.status->setText(tr("Profile detached"));
+		}
+	} else {
+		for (const auto &stop : stops)
+			for (auto &entry : outputs)
+				if (entry.synced && entry.synced->cycle == stop.cycle &&
+				    entry.synced->ticket.destination == stop.ticket.destination)
+					StopOutput(entry);
+		for (auto &row : streamRows)
+			if (row.waiting) {
+				row.waiting = 0;
+				row.button->setEnabled(true);
+				row.status->setText(tr("Cancelled"));
+			}
+	}
+	RefreshSyncControls();
+}
+
+bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *streamButton, std::optional<Attempt> synced)
+{
+	if (preparing || exiting || configDialog || !streamButton)
+		return false;
+	preparing = true;
+	RefreshSyncControls();
+	OwnedOutput entry{{}, nullptr, nullptr, streamButton, false, false, synced};
+	const auto requested = generation;
+	const auto done = qScopeGuard([&] {
+		preparing = false;
+		RefreshSyncControls();
+	});
+	SetStatus(streamButton, tr("Checking"));
+	auto review = [&](const cbm::DestinationTicket &selected) {
+		OBSDataAutoRelease settings;
+		if (!PrepareOutput(selected, entry, settings))
+			return OBSDataAutoRelease{};
+		return settings;
+	};
+	auto configure = [&](int count, int delay) { obs_output_set_reconnect_settings(entry.output, count, delay); };
+	auto start = [&] { return obs_output_start(entry.output); };
+	using Result = cbm::StreamSync::Result;
+	auto result = Result::Blocked;
+	if (synced) {
+		auto view = [&] {
+			return cbm::StreamSync::Live{generation, current_config,
+			                             cycle == synced->cycle && obs_frontend_streaming_active() && ProfileMatches()};
+		};
+		result = streamSync.dispatch(*synced, view, review, configure, start);
+	} else {
+		auto settings = review(ticket);
+		if (settings && cbm::startAuthorizedAttempt(current_config, ticket, settings, configure, start))
+			result = Result::Started;
+		else if (settings)
+			result = Result::Failed;
+	}
+	if (result == Result::Blocked || result == Result::Failed) {
+		if (entry.output)
+			ReleaseOutput(entry);
+		if (entry.button && requested == generation && !entry.button->property("cbmDestinationDisabled").toBool()) {
+			entry.button->setEnabled(true);
+			SetStatus(entry.button, result == Result::Blocked ? tr("Skipped") : tr("Failed"));
+		}
+		return false;
+	}
+	outputs.push_back(entry);
+	if (result == Result::StopRequired || requested != generation) {
+		outputs.back().stopping = true;
+		SetStatus(entry.button, tr("Stopping"));
+		obs_output_force_stop(entry.output);
+		return false;
+	}
+	SetStatus(entry.button, tr("Starting"));
+	entry.button->setEnabled(true);
+	entry.button->setChecked(true);
+	outputButtonStyle(entry.button);
+	return true;
+}
+
+bool CbmDock::PrepareOutput(const cbm::DestinationTicket &ticket, OwnedOutput &entry, OBSDataAutoRelease &settings)
 {
 	const auto requested = generation;
 	if (!ProfileMatches()) {
@@ -711,7 +926,7 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 		}
 	}
 
-	if (generation != requested)
+	if (generation != requested || (entry.synced && entry.synced->cycle != cycle))
 		return false;
 	if (!ProfileMatches()) {
 		DetachProfile();
@@ -723,21 +938,28 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 		return false;
 
 	// Keep the service inputs independent of any later edits to the live row.
-	OBSDataAutoRelease settings = obs_data_create();
+	settings = obs_data_create();
 	obs_data_apply(settings, reviewed);
 #ifdef CBM_WITH_NATIVE_CREDENTIALS
 	QByteArray key;
-	QPointer<QPushButton> guard(streamButton);
+	const auto wipe = qScopeGuard([&] { key.fill(0); });
 	const bool verifiedKey = runCredentials([&](auto &vault) {
 		key = vault.read(settings);
 		return !key.isEmpty();
 	});
-	if (!verifiedKey || !guard || !cbm::matchesReviewedDestination(reviewed, settings)) {
+	if (!verifiedKey || !entry.button || !cbm::matchesReviewedDestination(reviewed, settings)) {
 		if (generation == requested) {
 			const auto reason = credentials ? credentials->warning : QString();
 			cbm::setEnabled(reviewed, false);
-			if (outputs.empty())
-				LoadSettings();
+			for (auto &row : streamRows) {
+				if (row.button != entry.button)
+					continue;
+				row.ticket = {};
+				row.select->setChecked(false);
+				row.button->setProperty("cbmDestinationDisabled", true);
+				row.button->setEnabled(false);
+				row.status->setText(tr("Blocked"));
+			}
 			QMessageBox::warning(this, tr("Stream disabled"),
 					     reason.isEmpty() ? tr("Reopen CBM settings to check credentials.") : reason);
 		}
@@ -745,6 +967,8 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 	}
 #endif
 
+	if (entry.synced && (entry.synced->cycle != cycle || !obs_frontend_streaming_active()))
+		return false;
 	const char *name = obs_data_get_string(settings, "name");
 	for (const auto &entry : outputs)
 		if (entry.name == name)
@@ -905,29 +1129,13 @@ bool CbmDock::StartOutput(const cbm::DestinationTicket &ticket, QPushButton *str
 	obs_output_set_video_encoder(output, venc);
 	obs_output_set_audio_encoder(output, aenc, 0);
 
-	const bool verified = generation == requested && ProfileMatches();
+	entry.name = name;
+	entry.output = output;
+	entry.service = service;
+	const bool verified = generation == requested && entry.button && ProfileMatches();
 	if (!verified && generation == requested)
 		DetachProfile();
-	const bool started = verified && cbm::startAuthorizedAttempt(
-		current_config, ticket, settings,
-		[output](int count, int seconds) { obs_output_set_reconnect_settings(output, count, seconds); },
-		[output] { return obs_output_start(output); });
-	if (!started) {
-		signal_handler_disconnect(signal, "start", stream_output_start, this);
-		signal_handler_disconnect(signal, "stop", stream_output_stop, this);
-		obs_output_release(output);
-		obs_service_release(service);
-		return false;
-	}
-
-	outputs.push_back({name, output, service, streamButton});
-	if (generation != requested) {
-		outputs.back().stopping = true;
-		obs_output_force_stop(output);
-		return false;
-	}
-
-	return true;
+	return verified;
 }
 
 // OBS can signal from worker threads. Hold a reference across dispatch and
@@ -943,7 +1151,8 @@ void CbmDock::stream_output_start(void *data, calldata_t *calldata)
 			if (entry.stopping) {
 				// A start that completed after revocation must also stop.
 				obs_output_force_stop(entry.output);
-			} else if (entry.button) {
+			} else if (entry.button && !entry.stopRequested) {
+				md->SetStatus(entry.button, tr("Live"));
 				entry.button->setChecked(true);
 				md->outputButtonStyle(entry.button);
 			}
@@ -956,12 +1165,17 @@ void CbmDock::stream_output_stop(void *data, calldata_t *calldata)
 {
 	auto md = static_cast<CbmDock *>(data);
 	OBSOutput output = static_cast<obs_output_t *>(calldata_ptr(calldata, "output"));
-	QMetaObject::invokeMethod(md, [md, output] {
+	const bool failed = calldata_int(calldata, "code") != OBS_OUTPUT_SUCCESS;
+	QMetaObject::invokeMethod(md, [md, output, failed] {
 		for (auto it = md->outputs.begin(); it != md->outputs.end(); ++it) {
 			if (it->output != output.Get())
 				continue;
+			if (it->synced)
+				md->streamSync.finished(*it->synced);
 			if (!md->exiting && it->button) {
+				md->SetStatus(it->button, failed ? tr("Failed") : tr("Stopped"));
 				it->button->setChecked(false);
+				it->button->setEnabled(md->current_config != nullptr);
 				md->outputButtonStyle(it->button);
 			}
 			md->ReleaseOutput(*it);

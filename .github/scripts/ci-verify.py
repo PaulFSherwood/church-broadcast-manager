@@ -17,6 +17,7 @@ stage = build / "rundir/Release"
 system = platform.system()
 if system == "Linux":
     expected.add("secret-service")
+    expected.add("dock-sync")
 elif system == "Darwin":
     expected.add("keychain")
 else:
