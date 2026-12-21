@@ -5,6 +5,11 @@
 
 namespace cbm::keychain {
 
+#ifdef CBM_KEYCHAIN_PROBE
+// Only the separate CI test bundle reports a numeric status. Never retain queries or data.
+thread_local int probeStatus = 0;
+#endif
+
 NSString *applicationId()
 {
 	SecTaskRef task = SecTaskCreateFromSelf(nullptr);
@@ -19,23 +24,38 @@ OSStatus copy(NSDictionary *query, id *result)
 {
 	CFTypeRef value = nullptr;
 	const auto status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &value);
+#ifdef CBM_KEYCHAIN_PROBE
+	probeStatus = int(status);
+#endif
 	*result = CFBridgingRelease(value);
 	return status;
 }
 
 OSStatus add(NSDictionary *attributes)
 {
-	return SecItemAdd((__bridge CFDictionaryRef)attributes, nullptr);
+	const auto status = SecItemAdd((__bridge CFDictionaryRef)attributes, nullptr);
+#ifdef CBM_KEYCHAIN_PROBE
+	probeStatus = int(status);
+#endif
+	return status;
 }
 
 OSStatus update(NSDictionary *query, NSDictionary *changes)
 {
-	return SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)changes);
+	const auto status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)changes);
+#ifdef CBM_KEYCHAIN_PROBE
+	probeStatus = int(status);
+#endif
+	return status;
 }
 
 OSStatus remove(NSDictionary *query)
 {
-	return SecItemDelete((__bridge CFDictionaryRef)query);
+	const auto status = SecItemDelete((__bridge CFDictionaryRef)query);
+#ifdef CBM_KEYCHAIN_PROBE
+	probeStatus = int(status);
+#endif
+	return status;
 }
 
 } // namespace cbm::keychain

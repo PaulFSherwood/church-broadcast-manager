@@ -216,6 +216,7 @@ elseif(OS_MACOS)
       if(CBM_BUILD_KEYCHAIN_PROBE)
         add_library(cbm-keychain-probe MODULE EXCLUDE_FROM_ALL tests/keychain-host.cpp keychain-api.mm)
         cbm_keychain(cbm-keychain-probe)
+        target_compile_definitions(cbm-keychain-probe PRIVATE CBM_KEYCHAIN_PROBE=1)
         target_include_directories(cbm-keychain-probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(cbm-keychain-probe PRIVATE Qt6::Core OBS::libobs)
         set_target_properties(cbm-keychain-probe PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION plugin

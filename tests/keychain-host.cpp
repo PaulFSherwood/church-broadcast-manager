@@ -10,23 +10,39 @@ OBS_DECLARE_MODULE()
 
 using namespace cbm;
 
+namespace cbm::keychain {
+extern thread_local int probeStatus;
+}
+
+static QByteArray failed(const QByteArray &step, CredentialError error)
+{
+	return step + "-error-" + QByteArray::number(int(error)) + "-status-" + QByteArray::number(keychain::probeStatus);
+}
+
 static QByteArray probe()
 {
 	const CredentialRef ref{QUuid::createUuid(), QUuid::createUuid(),
 				{CredentialKind::StreamKey, "synthetic", "host-probe"}};
 	const auto value = QUuid::createUuid().toByteArray();
 	KeychainStore first;
-	if (first.read(ref) != CredentialRead{CredentialError::Missing})
-		return "initial-lookup-failed";
+	const auto initial = first.read(ref);
+	if (initial != CredentialRead{CredentialError::Missing})
+		return failed("lookup", std::holds_alternative<CredentialError>(initial) ? std::get<CredentialError>(initial)
+										   : CredentialError::Ambiguous);
 	if (auto error = first.write(ref, value))
-		return "add-failed-" + QByteArray::number(int(*error));
+		return failed("add", *error);
 
 	KeychainStore reopened;
 	QByteArray result = "passed";
-	if (reopened.read(ref) != CredentialRead{value})
-		result = "read-failed";
-	else if (reopened.write(ref, value + "-updated") || first.read(ref) != CredentialRead{value + "-updated"})
-		result = "update-failed";
+	const auto restored = reopened.read(ref);
+	if (auto error = std::get_if<CredentialError>(&restored))
+		result = failed("read", *error);
+	else if (restored != CredentialRead{value})
+		result = failed("read", CredentialError::Corrupt);
+	else if (auto error = reopened.write(ref, value + "-updated"))
+		result = failed("update", *error);
+	else if (first.read(ref) != CredentialRead{value + "-updated"})
+		result = failed("verify", CredentialError::Corrupt);
 
 	// Only remove this run's freshly generated slot. The runner is disposable.
 	if (first.remove(ref) || first.read(ref) != CredentialRead{CredentialError::Missing})

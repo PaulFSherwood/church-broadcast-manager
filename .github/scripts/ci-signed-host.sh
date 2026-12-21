@@ -53,7 +53,7 @@ try:
         sys.exit(f"Probe did not report. Host exited={host.poll() is not None}, probe seen in log={seen}")
     status = result.read_text()
     if status != "passed":
-        if not re.fullmatch(r"(initial-lookup-failed|add-failed-[0-9]+|read-failed|update-failed|passed)(-cleanup-failed)?", status):
+        if not re.fullmatch(r"((lookup|add|read|update|verify)-error-\d-status--?\d{1,10}|passed)(-cleanup-failed)?", status):
             sys.exit("Unexpected probe result")
         sys.exit("Synthetic Keychain probe: " + status)
     print("Signed OBS: synthetic add, reopen, read, replace, delete and absence checks passed")
