@@ -17,18 +17,17 @@ jobs:
   build:
     if: github.repository == 'PaulFSherwood/church-broadcast-manager' && !github.event.deleted
     name: OBS 33.0.3 · ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform == 'linux-x86_64' && 'ubuntu-26.04' || 'macos-26' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-26.04
-            platform: linux-x86_64
-          - runner: macos-26
-            platform: macos-arm64
-          - runner: macos-26
-            platform: signed-obs-probe
+        # One approved push only. Future commits and reruns use the two normal builds.
+        platform: >-
+          ${{ fromJSON(github.event.before == '91fae51937178ef2235cb7702636fad085bcb795' &&
+          github.run_attempt == '1' &&
+          startsWith(github.event.head_commit.message, 'Diagnose signed OBS Keychain access once') &&
+          '["linux-x86_64","macos-arm64","signed-obs-probe"]' || '["linux-x86_64","macos-arm64"]') }}
     defaults:
       run:
         shell: bash
@@ -87,7 +86,7 @@ jobs:
         if: matrix.platform != 'signed-obs-probe'
         run: bash .github/scripts/ci-build.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/sdk" "$PWD/.deps/obs/.deps"
 
-      - name: Test a synthetic item inside the official signed OBS application
+      - name: Inspect signed OBS provisioning and perform one read-only synthetic lookup
         if: matrix.platform == 'signed-obs-probe'
         env:
           CBM_RUNNER_KIND: ${{ runner.environment }}
