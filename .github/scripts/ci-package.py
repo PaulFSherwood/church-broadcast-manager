@@ -50,7 +50,7 @@ for name in resources:
 
 # Do not inherit local filenames, owner IDs, timestamps or extra archive attributes.
 destination.mkdir(mode=0o700, exist_ok=False)
-archive = destination / f"cbm-test-obs33.0.2-{label}-{commit}{suffix}"
+archive = destination / f"cbm-test-obs33.0.3-{label}-{commit}{suffix}"
 if suffix == ".tar.gz":
     with tarfile.open(archive, "x:gz") as out:
         for path, name in files.items():
